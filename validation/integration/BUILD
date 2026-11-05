@@ -37,6 +37,14 @@ COMPILE_ALLOCATION = check(
     args = [CXX],
 )
 
+PROJECT = check(
+    name = "project",
+    srcs = ["project.py"],
+    args = [".bin/bin/$(rootpath //:_candidate_snapshot)"],
+    data = ["//:_candidate_snapshot"],
+    tags = ["manual"],
+)
+
 LIFETIME = [
     "lifetime",
     "lifetime_standard_first",
@@ -267,6 +275,7 @@ runner(
         COMPILE_ALLOCATION,
         FORMAT,
         HARNESS,
+        PROJECT,
         REPRODUCIBILITY,
         SNAPSHOT,
         WEB,

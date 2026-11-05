@@ -47,8 +47,6 @@ def _shared(label):
 def component(
         name,
         deps = [],
-        srcs = None,
-        hdrs = None,
         defines = [],
         local_defines = [],
         implementation_deps = [],
@@ -58,13 +56,13 @@ def component(
     The public target is a static C++ library. A private compilation uses the
     project's export annotation for its shared runtime. Local dependencies name
     other components; external SDK labels keep their own linkage and defines.
-    Explicit file lists and ordinary C++ attributes cover generated inputs and
-    component-specific system requirements without changing the source layout.
+    Sources and headers come from the component directory. Ordinary C++
+    attributes express component-specific compilation and system requirements.
     """
     _root()
 
-    sources = _files(name, _SOURCES) if srcs == None else srcs
-    headers = _files(name, _HEADERS) if hdrs == None else hdrs
+    sources = _files(name, _SOURCES)
+    headers = _files(name, _HEADERS)
     export = native.module_name().upper().replace("-", "_").replace(".", "_") + "_EXPORT=1"
     common = dict(kwargs)
     common.setdefault("visibility", ["//visibility:public"])
@@ -95,12 +93,12 @@ def component(
         **common
     )
 
-def binary(name, deps = [], srcs = None, **kwargs):
-    """Declare a native executable using source/<module>/<name> by default."""
+def binary(name, deps = [], **kwargs):
+    """Declare a native executable from source/<module>/<name>."""
     _root()
     cc_binary(
         name = name,
-        srcs = _files(name, _SOURCES + _HEADERS) if srcs == None else srcs,
+        srcs = _files(name, _SOURCES + _HEADERS),
         deps = deps + [Label("//source:headers")],
         **kwargs
     )
