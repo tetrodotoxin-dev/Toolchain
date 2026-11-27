@@ -40,8 +40,18 @@ if __name__ == "__main__":
                 source / ("value." + extension),
             )
 
+        lean = root / "validation/lean"
+        generated = lean / ".lake/build/ir/module.c"
+        generated.parent.mkdir(parents=True)
+        unformatted = b"void  probe(void){}\n"
+        generated.write_bytes(unformatted)
+        authored = lean / "probe.c"
+
         for arguments in [[], ["--all"]]:
+            authored.write_bytes(unformatted)
             run(formatter, root, *arguments)
+            assert authored.read_bytes() != unformatted
+            assert generated.read_bytes() == unformatted
             for extension in ["cpp", "hpp"]:
                 assert (source / ("value." + extension)).read_bytes() == (
                     fixtures / ("after." + extension + ".tpl")
@@ -110,6 +120,20 @@ if __name__ == "__main__":
         )
 
         assert not (root / ".clang-format").exists()
+
+        nested = root / "source/source/lexical/code.hpp"
+        nested.parent.mkdir(parents=True)
+        nested.write_text(
+            "#pragma once\n\nnamespace Source::Lexical {\nclass Code {};\n}\n",
+            encoding="utf-8",
+        )
+        run(formatter, root, "--no_comment_checks", str(nested))
+        nested.write_text(
+            nested.read_text(encoding="utf-8").replace("Source::Lexical", "Lexical"),
+            encoding="utf-8",
+        )
+        result = run(formatter, root, "--no_comment_checks", str(nested), status=1)
+        assert "public header namespaces match 'Source::Lexical'" in result.stderr, result.stderr
 
     print(
         "Four formatter fixtures matched expected bytes and diagnostics; repeat formatting preserved the output."

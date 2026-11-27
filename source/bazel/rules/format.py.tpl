@@ -148,15 +148,19 @@ def configuration(projects):
 
 
 def discover(root):
+    """Find authored sources, pruning the Lean validation project's Lake workspace."""
+    lean = root / "validation" / "lean"
     files = []
     for directory in DIRECTORIES:
-        owner = root / directory
-        if owner.is_dir():
-            files.extend(
-                path
-                for path in owner.rglob("*")
-                if path.is_file() and path.suffix in EXTENSIONS
-            )
+        for base, subdirectories, names in os.walk(root / directory):
+            parent = Path(base)
+            if parent == lean and ".lake" in subdirectories:
+                subdirectories.remove(".lake")
+
+            for name in names:
+                path = parent / name
+                if path.suffix in EXTENSIONS and path.is_file():
+                    files.append(path)
 
     return sorted(files)
 
