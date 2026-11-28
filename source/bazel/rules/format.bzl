@@ -75,9 +75,9 @@ _format = rule(
 def format():
     """Declare the canonical //:format target from the repository root.
 
-    A call without arguments or with --all scans the standard source directories,
-    skipping Lake's generated workspace at validation/lean/.lake. Exact file
-    arguments select the individual C and C++ files to format. Every run formats
+    A call without arguments formats every C and C++ file under the standard
+    source directories. Exact file arguments select a review-sized mutable set,
+    while --all states the complete selection explicitly. Every run formats
     the selection and enforces the SDK::Module import shape. Source scans print
     aggregate comment quality status; warnings and rejections fail the command.
     --no_comment_checks keeps the formatting and source checks while omitting

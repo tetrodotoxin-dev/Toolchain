@@ -40,18 +40,8 @@ if __name__ == "__main__":
                 source / ("value." + extension),
             )
 
-        lean = root / "validation/lean"
-        generated = lean / ".lake/build/ir/module.c"
-        generated.parent.mkdir(parents=True)
-        unformatted = b"void  probe(void){}\n"
-        generated.write_bytes(unformatted)
-        authored = lean / "probe.c"
-
         for arguments in [[], ["--all"]]:
-            authored.write_bytes(unformatted)
             run(formatter, root, *arguments)
-            assert authored.read_bytes() != unformatted
-            assert generated.read_bytes() == unformatted
             for extension in ["cpp", "hpp"]:
                 assert (source / ("value." + extension)).read_bytes() == (
                     fixtures / ("after." + extension + ".tpl")
