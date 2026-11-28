@@ -109,7 +109,10 @@ FORWARD_DECLARATION = re.compile(
 HEADER_NAMESPACE = re.compile(
     r"\bnamespace\s+([A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*)\s*\{"
 )
-STANDALONE_CLASS = re.compile(r"(?m)^[ \t]*class\s+[A-Za-z_][A-Za-z0-9_]*\b")
+CPP_CLASS = re.compile(r"(?m)^[ \t]*(?:class|enum\s+(?:class|struct))\s+[A-Za-z_]\w*\b")
+CPLUSPLUS_TEST = re.compile(
+    r"(!?)\s*(?:__cplusplus|defined\s*(?:\(\s*__cplusplus\s*\)|\s+__cplusplus))"
+)
 PLATFORM_CONDITION = re.compile(
     r"\b(?:PERI_(?:LINUX|WINDOWS|WASM|MACOS|FREEBSD)|"
     r"_WIN32|__linux__|__APPLE__|__EMSCRIPTEN__|__FreeBSD__)\b"
@@ -544,20 +547,59 @@ def header_identity_errors(path, root, source, code):
     return errors
 
 
+def condition_in_c(kind, expression):
+    """Evaluate explicit language guards. Other build settings remain unknown."""
+    if kind == "else":
+        return True
+    if kind in {"if", "elif"}:
+        test = CPLUSPLUS_TEST.fullmatch(expression)
+        return bool(test.group(1)) if test else None
+    if expression == "__cplusplus":
+        return kind in {"ifndef", "elifndef"}
+    return None
+
+
 def c_header_api_errors(path, source, code):
-    """Keep standalone C++ facades out of C ABI headers."""
+    """Report the first C++ namespace or class a C reader could encounter."""
     if path.suffix != ".h":
         return []
 
-    declarations = list(HEADER_NAMESPACE.finditer(code))
-    declarations.extend(STANDALONE_CLASS.finditer(code))
+    declarations = {
+        line_at(source, match.start())
+        for pattern in (HEADER_NAMESPACE, CPP_CLASS)
+        for match in pattern.finditer(code)
+    }
     if not declarations:
         return []
 
-    line = min(line_at(source, declaration.start()) for declaration in declarations)
-    return [
-        f"{path}:{line}: standalone C++ namespaces and classes live in a paired .hpp header; keep the .h surface rooted in ABI records"
-    ]
+    # In C, __cplusplus is undefined. Either arm of an unrelated feature
+    # switch can be compiled, even when the formatter's host selects only one.
+    lines = code.splitlines()
+    physical = source.splitlines()
+    branches = []
+    visible = True
+    index = 0
+    while index < len(lines):
+        end = logical_end(physical, index)
+        kind = directive(lines[index])
+        if kind == "endif" and branches:
+            visible, _ = branches.pop()
+        elif kind in CONDITIONAL_DIRECTIVES:
+            if kind in {"if", "ifdef", "ifndef"}:
+                branches.append((visible, visible))
+            condition = re.sub(r"\\[ \t]*\n", "", "\n".join(lines[index : end + 1]))
+            condition = re.sub(r"^\s*#\s*\w+\s*", "", condition).strip()
+            if branches:
+                outer, remaining = branches[-1]
+                matches_c = condition_in_c(kind, condition)
+                visible = remaining and matches_c is not False
+                branches[-1] = (outer, remaining and matches_c is not True)
+        elif visible:
+            for line in range(index + 1, end + 2):
+                if line in declarations:
+                    return [f"{path}:{line}: guard C++ namespaces and classes in .h with __cplusplus"]
+        index = end + 1
+    return []
 
 
 def namespace_errors(path, source, code):

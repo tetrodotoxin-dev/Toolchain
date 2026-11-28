@@ -135,6 +135,36 @@ if __name__ == "__main__":
         result = run(formatter, root, "--no_comment_checks", str(nested), status=1)
         assert "public header namespaces match 'Source::Lexical'" in result.stderr, result.stderr
 
+        hybrid = source / "status.h"
+        hybrid.write_text(
+            "#ifndef EXAMPLE_STATUS_H\n#define EXAMPLE_STATUS_H\n"
+            '#include "toolchain/toolchain.h"\n'
+            "#ifdef __cplusplus\nnamespace Example::Module {\n"
+            "enum class Status : U8 { Ready };\n}\n"
+            "#if FEATURE\nclass Reader {};\n#else\nclass Writer {};\n#endif\n"
+            "#else\ntypedef U8 status;\n#endif\n"
+            "#if !defined(__cplusplus)\ntypedef status result;\n"
+            "#else\nclass Result {};\n#endif\n#endif\n",
+            encoding="utf-8",
+        )
+        run(formatter, root, "--no_comment_checks", str(hybrid))
+
+        # Each spelling leaves a declaration visible in at least one C build.
+        for exposed in (
+            "namespace Exposed {}",
+            "#ifdef __cplusplus\n#else\nclass Exposed {};\n#endif",
+            "#ifdef __cplusplus\n#elif FEATURE\nclass Exposed {};\n#endif",
+            "#ifdef __cplusplus\n#endif\nenum class Exposed {};",
+            "#if defined(__cplusplus) || \\\n    FEATURE\nclass Exposed {};\n#endif",
+        ):
+            hybrid.write_text(exposed + "\n", encoding="utf-8")
+            result = run(formatter, root, "--no_comment_checks", str(hybrid), status=1)
+            line = next(
+                i for i, text in enumerate(hybrid.read_text().splitlines(), 1)
+                if "Exposed" in text
+            )
+            assert f":{line}: guard C++ namespaces and classes" in result.stderr, result.stderr
+
     print(
         "Four formatter fixtures matched expected bytes and diagnostics; repeat formatting preserved the output."
     )
