@@ -19,7 +19,7 @@ class Benchmark {
   using Counter = U64 (*)();
 
   // Construction registers a body for repeated measurement. Its harness, name
-  // and callback remain borrowed for the lifetime of the runner, as with tests.
+  // and callback must remain available until the runner finishes.
   Benchmark(const Harness& harness, Bytes<> name, BenchmarkFunc run);
 
   // The runner times the whole body by default. `start_time` begins or restarts
@@ -33,8 +33,9 @@ class Benchmark {
 
   // Register one cumulative counter before `main` begins. The report shows its
   // change per invocation.
-  // The name and callback remain borrowed. Once a counter is registered,
-  // another registration returns false and preserves it. Reads begin after
+  // The name and callback must remain available until the runner finishes.
+  // Once a counter is registered, another registration returns false and
+  // preserves it. Reads begin after
   // fixture setup and end before teardown, bracketing the whole body. A focused
   // timed interval keeps that counter interval intact, so time and event totals
   // can cover different amounts of work. The callback supplies the event

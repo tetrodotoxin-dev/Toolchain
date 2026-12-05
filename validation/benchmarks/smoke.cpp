@@ -29,8 +29,9 @@ struct BenchmarkFixture {
 };
 
 static BenchmarkFixture fixture;
+static const auto read_events = [] { return fixture.events; };
 static const bool registered =
-    Benchmark::register_counter("Events", [] { return fixture.events; });
+    Benchmark::register_counter("Events", read_events);
 static Harness Arithmetic = {
   .name = "Arithmetic",
   .init = [] { ++fixture.initializations; },

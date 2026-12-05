@@ -15,6 +15,7 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from format_policy import (
     canonicalize_source,
+    comment_errors,
     duplicate_implementation_type_errors,
     format_source,
     source_errors,
@@ -150,6 +151,8 @@ def format_batch(arguments):
         analysis = format_source(path, analyses[path])
         source, code = analysis.source, analysis.code
         errors = source_errors(path, root, project, namespace_roots, analysis)
+        if comment_checks:
+            errors.extend(comment_errors(path, analysis))
         verdicts = (
             classify_comments(path, source, analysis.comments, code)
             if comment_checks

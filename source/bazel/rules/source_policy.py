@@ -813,6 +813,89 @@ def declaration_errors(path, root, project, source, code):
     return errors
 
 
+def unsafe_token_errors(path, analysis):
+    """Reject unsafe shortcuts without treating comments or strings as code."""
+    messages = {
+        "wchar_t": "wchar_t is forbidden; use UTF-8 and keep UTF-16 at Windows API boundaries",
+        "WCHAR": "WCHAR is forbidden; a typedef does not exempt wchar_t storage",
+        "__builtin_unreachable": "__builtin_unreachable is forbidden; handle failure or terminate explicitly",
+    }
+    return [
+        f"{path}:{line_at(analysis.source, match.start())}: {messages[match.group()]}"
+        for match in re.finditer(
+            r"\b(?:wchar_t|WCHAR|__builtin_unreachable)\b", analysis.code
+        )
+    ]
+
+
+def lambda_errors(path, analysis):
+    """Give callbacks names before they are supplied to another operation."""
+    tokens = analysis.tokens
+    brackets = analysis.delimiters["["]
+    braces = analysis.delimiters["{"]
+    errors = []
+    for opening, closing in brackets.items():
+        if opening >= closing or tokens[opening + 1][0] == "[":
+            continue
+        if opening > 0 and tokens[opening - 1][0] in {"]", "operator"}:
+            continue
+        cursor = closing + 1
+        while cursor < len(tokens) and tokens[cursor][0] not in {
+            "{",
+            ";",
+            "=",
+            "}",
+            ",",
+        }:
+            if tokens[cursor][0] == "<":
+                depth = 1
+                cursor += 1
+                while cursor < len(tokens) and depth:
+                    depth += tokens[cursor][0] == "<"
+                    depth -= tokens[cursor][0].count(">")
+                    cursor += 1
+            elif tokens[cursor][0] in {"(", "["}:
+                pair = analysis.delimiters[tokens[cursor][0]].get(cursor)
+                if pair is None:
+                    break
+                cursor = pair + 1
+            else:
+                cursor += 1
+        if cursor >= len(tokens) or tokens[cursor][0] != "{" or cursor not in braces:
+            continue
+        # An array subscript can precede a function call or a control body.
+        # Capture lists instead begin an expression or follow a return.
+        previous = tokens[opening - 1][0] if opening else ""
+        if previous not in {"=", "(", ",", "return", ":", "?", "+", "{", ""}:
+            continue
+        following = braces[cursor] + 1
+        immediate = following < len(tokens) and tokens[following][0] == "("
+        if previous != "=" or immediate:
+            errors.append(
+                f"{path}:{line_at(analysis.source, tokens[opening][1])}: assign lambda callbacks to named variables before use"
+            )
+    return errors
+
+
+def comment_errors(path, analysis):
+    """Keep project terminology and avoid restating the View contract."""
+    errors = []
+    for start, _, comment in analysis.comments:
+        if re.search(r"\bborrowed\b", comment, re.IGNORECASE):
+            errors.append(
+                f"{path}:{line_at(analysis.source, start)}: borrowed is prohibited comment terminology; describe the actual access and lifetime"
+            )
+        if re.search(
+            r"caller keeps (?:the )?View storage valid until construction returns",
+            comment,
+            re.IGNORECASE,
+        ):
+            errors.append(
+                f"{path}:{line_at(analysis.source, start)}: explain the operation's copying or allocation instead of restating the View contract"
+            )
+    return errors
+
+
 def condition_errors(path, analysis):
     """Keep conditional operations explicit without changing short-circuit order."""
     tokens = analysis.tokens
@@ -876,12 +959,29 @@ def condition_errors(path, analysis):
             token = tokens[position][0]
             previous = tokens[position - 1][0]
             call = token == "(" and (
-                previous in {")", "]", "}", ">", ">>"}
+                previous in {")", "]", "}"}
                 or (
                     previous not in {"and", "or", "not"}
                     and bool(re.fullmatch(r"[A-Za-z_]\w*", previous))
                 )
             )
+            if token == "(" and previous in {">", ">>"}:
+                # A template invocation ends with > or >>. Comparisons can
+                # precede a grouped operand too, so require a matching <.
+                depth = len(previous)
+                cursor = position - 2
+                while cursor > opening:
+                    candidate = tokens[cursor][0]
+                    if candidate in {"&&", "||", "and", "or", ";", "{", "}"}:
+                        break
+                    if candidate in {">", ">>"}:
+                        depth += len(candidate)
+                    elif candidate == "<":
+                        depth -= 1
+                        if depth == 0:
+                            call = True
+                            break
+                    cursor -= 1
             if call or token in mutations:
                 errors.append(
                     f"{path}:{line_at(analysis.source, start)}: compound if conditions use named results; keep calls and mutations in preceding statements or separate guards"
@@ -1894,6 +1994,8 @@ def source_errors(
         )
         + declaration_errors(path, root, project, source, code)
         + condition_errors(path, analysis)
+        + unsafe_token_errors(path, analysis)
+        + lambda_errors(path, analysis)
         + trailing_return_errors(path, analysis)
         + raw_allocation_errors(path, root, project, analysis)
         + flexible_type_errors(path, root, project, analysis)

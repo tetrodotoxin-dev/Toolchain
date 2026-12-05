@@ -68,6 +68,49 @@ if __name__ == "__main__":
                     "friend declarations are forbidden" in error for error in errors
                 ), errors
 
+        for snippet, rejected in (
+            ("void f() { __builtin_unreachable(); }", True),
+            ("wchar_t* text;", True),
+            ("WCHAR text[32];", True),
+            ('const char* text = "wchar_t __builtin_unreachable";', False),
+            ("// wchar_t and __builtin_unreachable\nvoid f();", False),
+        ):
+            analysis = policy.SourceAnalysis(snippet)
+            assert (
+                bool(policy.unsafe_token_errors(source / "value.cpp", analysis))
+                == rejected
+            )
+        for snippet, rejected in (
+            ("value.visit([] { return 1; }, fallback);", True),
+            ("value.visit([&](auto& item) { return item; }, fallback);", True),
+            ("invoke([]<typename A, typename B>(A a, B b) { return a; });", True),
+            ("const auto callback = [](auto& item) { return item; };", False),
+            ("const auto value = [] { return 1; }();", True),
+            ("values[index](argument);", False),
+            ("[[nodiscard]] auto value() -> Value { return {}; }", False),
+            ('const char* text = "invoke([] { return 1; })";', False),
+        ):
+            analysis = policy.SourceAnalysis(snippet)
+            assert (
+                bool(policy.lambda_errors(source / "value.cpp", analysis)) == rejected
+            ), snippet
+        for snippet, rejected in (
+            ("// The argument is borrowed.\nclass Value {};", True),
+            (
+                "// The caller keeps the View storage valid until construction returns.\nclass Value {};",
+                True,
+            ),
+            (
+                "// Copies the source values into a new heap allocation.\nclass Value {};",
+                False,
+            ),
+            ('const char* text = "borrowed";', False),
+        ):
+            analysis = policy.SourceAnalysis(snippet)
+            assert (
+                bool(policy.comment_errors(source / "value.hpp", analysis)) == rejected
+            )
+
         for expression, rejected in (
             ("ready && write()", True),
             ("write() || close()", True),
@@ -83,6 +126,7 @@ if __name__ == "__main__":
             ("ready && valid", False),
             ("ready and (valid or done)", False),
             ("(count > 0) && (count < size)", False),
+            ("count <= size && count > (size >> 1)", False),
             ("ready && sizeof(call())", False),
             ("ready && noexcept(call())", False),
             ("query<Value&&>()", False),
@@ -118,6 +162,36 @@ if __name__ == "__main__":
             "compound if conditions use named results" in result.stderr
         ), result.stderr
         condition.unlink()
+        shortcuts = source / "shortcuts.cpp"
+        for snippet, diagnostic in (
+            (
+                "auto value = __builtin_unreachable();",
+                "__builtin_unreachable is forbidden",
+            ),
+            ("wchar_t* text = nullptr;", "wchar_t is forbidden"),
+            ("WCHAR text[32];", "WCHAR is forbidden"),
+            ("value.visit([] { return 1; }, fallback);", "assign lambda callbacks"),
+        ):
+            shortcuts.write_text(
+                '#include "value.hpp"\nusing namespace Example::Module;\n'
+                + "auto check() -> void { "
+                + snippet
+                + " }\n",
+                encoding="utf-8",
+            )
+            for options in ([], ["--no_comment_checks"]):
+                result = run(formatter, root, *options, str(shortcuts), status=1)
+                assert diagnostic in result.stderr, result.stderr
+        shortcuts.unlink()
+        for extension in ("c", "h", "hpp"):
+            private = source / ("private." + extension)
+            private.write_text(
+                "#define TOOLCHAIN_PRIVATE_HEADER 1\nwchar_t* text;\n",
+                encoding="utf-8",
+            )
+            result = run(formatter, root, "--no_comment_checks", str(private), status=1)
+            assert "wchar_t is forbidden" in result.stderr, result.stderr
+            private.unlink()
         for extension in ["cpp", "hpp"]:
             shutil.copyfile(
                 fixtures / ("before." + extension + ".tpl"),
@@ -149,6 +223,18 @@ if __name__ == "__main__":
             result.stdout + result.stderr
         )
 
+        header.write_text(
+            canonical.replace(
+                "// Value retains", "// The argument is borrowed.\n// Value retains"
+            ),
+            encoding="utf-8",
+            newline="\n",
+        )
+        result = run(formatter, root, str(header), status=1)
+        assert (
+            "borrowed is prohibited comment terminology" in result.stderr
+        ), result.stderr
+        run(formatter, root, "--no_comment_checks", str(header))
         header.write_text(canonical, encoding="utf-8", newline="\n")
         for extension in ["cpp", "hpp"]:
             shutil.copyfile(

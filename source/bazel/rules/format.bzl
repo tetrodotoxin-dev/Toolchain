@@ -73,6 +73,8 @@ _format = rule(
     },
 )
 
+# Every repository uses the canonical root :format target.
+# buildifier: disable=unnamed-macro
 def format():
     """Declare the canonical //:format target from the repository root.
 
@@ -91,7 +93,9 @@ def format():
     lexical paragraph order in the selected sources. Compound runtime if
     conditions compare named results; calls and state changes belong in
     preceding statements or separate guards. Compile-time type checks keep
-    their constexpr form.
+    their constexpr form. Callback lambdas have names before use. Source checks
+    reject friend, wchar_t, WCHAR and __builtin_unreachable. Comment review rejects
+    borrowed terminology and repeated View lifetime boilerplate.
     """
     if native.package_name():
         fail("format must be declared from the repository root BUILD file")

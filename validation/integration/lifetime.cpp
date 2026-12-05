@@ -43,10 +43,12 @@ constexpr auto construct(S32 expected) -> bool {
     return false;
   }
 
-  auto& value = Lifetime::construct<Value>(&storage.value, [&] {
+  const auto create_value = [&] {
     ++calls;
     return Value(expected);
-  });
+  };
+
+  auto& value = Lifetime::construct<Value>(&storage.value, create_value);
 
   const bool correct = value.value == expected && calls == 1;
   value.~Value();
