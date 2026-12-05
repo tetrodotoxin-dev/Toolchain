@@ -385,6 +385,7 @@ def _windows_config():
                                 "/clang:-mavx2",
                                 "/clang:-mrdrnd",
                                 "/clang:-march=x86-64-v3",
+                                "/D_AMD64_=1",
                                 "/DNOMINMAX",
                                 "/D_CRT_SECURE_NO_WARNINGS",
                                 "/clang:-fno-exceptions",
