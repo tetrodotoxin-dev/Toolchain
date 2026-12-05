@@ -768,6 +768,11 @@ def declaration_errors(path, root, project, source, code):
             f"{path}:{line_at(source, match.start())}: state changing operations use their owner contract"
         )
 
+    for match in re.finditer(r"\bfriend\b", code):
+        errors.append(
+            f"{path}:{line_at(source, match.start())}: friend declarations are forbidden"
+        )
+
     for match in FORWARD_DECLARATION.finditer(code):
         errors.append(
             f"{path}:{line_at(source, match.start())}: declarations include their complete owner"

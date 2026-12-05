@@ -46,6 +46,55 @@ if __name__ == "__main__":
         signal.name for signal in copyright_prose.signals
     }, copyright_prose
 
+    timestamp_contract = (
+        "Provides a unified format for timestaps and file metadatas. Timestamps "
+        "provide at least Seconds level accuracy on all hosts that support file I/O. "
+        "Nanoseconds is provided for more granular timestamps on hosts that support "
+        "it, but it isn't used for file comparisons."
+    )
+
+    timestamp_declaration = (
+        "class Info {\n"
+        " public:\n"
+        "  auto get_modified_seconds() const -> S64;\n"
+        "  auto get_modified_nanoseconds() const -> U32;\n"
+        "  auto is_newer_than(const Info& other) const -> Bool;\n"
+        "};\n"
+    )
+
+    timestamp_scores = []
+    for negation in ("isn't", "is not", "isn\u2019t"):
+        comment = timestamp_contract.replace("isn't", negation)
+        context = classifier.SourceSlice(
+            "source/perimortem/system/filesystem/file.hpp",
+            1,
+            comment,
+            5,
+            timestamp_declaration,
+        )
+
+        verdict = classifier.source_verdict(
+            classifier.classify(comment),
+            context,
+            classifier.source_signals(context),
+        )
+
+        assert verdict.decision == "Accept", verdict
+        signals = {signal.name for signal in verdict.signals}
+        assert "direct guarantees" in signals, verdict
+        assert "concrete mechanism" in signals, verdict
+        assert "unsupported description" not in signals, verdict
+        timestamp_scores.append(verdict.score)
+
+    assert len(set(timestamp_scores)) == 1, timestamp_scores
+
+    vague_contract = classifier.classify(
+        "Provides a unified format for all systems. The implementation is "
+        "provided for more granular behavior on every supported host."
+    )
+
+    assert vague_contract.decision == "Reject", vague_contract
+
     undocumented_type = "class MissingContract {\n};\n"
     undocumented = classifier.classify_comments(
         Path("source/example/missing_contract.hpp"),

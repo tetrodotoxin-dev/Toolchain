@@ -20,11 +20,12 @@ TECHNICAL_TERM = re.compile(
     r"compiler|context|composite|content|coordinate|cursor|descriptor|"
     r"destination|device|diagnostic|digest|element|extent|field|form|frame|"
     r"directory|filename|function|geometry|hash|index|instantiation|interface|"
-    r"inventory|key|lane|layout|library|loop|mask|memory|module|multiplication|"
+    r"inventory|key|lane|layout|library|loop|mask|memory|metadata|module|"
+    r"multiplication|nanoseconds?|"
     r"occurrence|operation|output|padding|path|payload|pixel|pointer|policy|"
     r"predictor|provider|record|reference|register|representation|result|route|"
     r"row|sample|scanline|schema|segment|selection|separator|signature|source|"
-    r"storage|stream|stride|symbol|table|thread|token|value|vector|width|"
+    r"storage|stream|stride|symbol|table|thread|timestamps?|token|value|vector|width|"
     r"workspace)\b",
     re.IGNORECASE,
 )
@@ -542,7 +543,8 @@ def _reasoning_signals(comment, generic_benefit, add):
     guarantees = re.findall(
         r"\b(?:must|cannot|never|exactly|invalid|unavailable|unsupported|"
         r"undefined behavior|guaranteed|requires?|required|only if|"
-        r"(?:does|do|will) not|can overlap|"
+        r"(?:is|are|was|were|does|do|will) not|"
+        r"(?:isn|aren|wasn|weren|doesn|don|won|can)['\u2019]t|can overlap|"
         r"only (?:way|when|while|after|before)|"
         r"only that|no such|"
         r"fails?|refus(?:e|es|ed|ing)|reject(?:s|ed|ing)?)\b",

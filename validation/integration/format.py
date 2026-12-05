@@ -2,10 +2,12 @@
 
 """Compare four source fixtures with their formatted bytes and diagnostics."""
 
+import importlib.util
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
 
@@ -24,6 +26,14 @@ def run(formatter, root, *arguments, status=0):
 
 
 if __name__ == "__main__":
+    policy_path = Path("source/bazel/rules/source_policy.py")
+    specification = importlib.util.spec_from_file_location(
+        "source_policy", policy_path
+    )
+    policy = importlib.util.module_from_spec(specification)
+    sys.modules[specification.name] = policy
+    specification.loader.exec_module(policy)
+
     formatter = Path(
         ".bin/bin/format.cmd" if os.name == "nt" else ".bin/bin/format.sh"
     ).resolve()
@@ -33,6 +43,28 @@ if __name__ == "__main__":
         root = Path(temporary)
         source = root / "source/example/module"
         source.mkdir(parents=True)
+        for declaration, rejected in (
+            ("class Value { friend class Consumer; };", True),
+            ("class Value { friend\nstruct Consumer; };", True),
+            ("class Value { friend Base; };", True),
+            ("class Value { template <class T> friend class Consumer; };", True),
+            ("class Value { friend auto inspect(const Value&) -> void; };", True),
+            ("class Value {};", False),
+            ('class Value { const char* label = "friend"; };', False),
+            ("// friend describes access.\nclass Value {};", False),
+            ("class Consumer;", True),
+        ):
+            analysis = policy.SourceAnalysis(declaration)
+            errors = policy.declaration_errors(
+                source / "value.hpp", root, "example", declaration, analysis.code
+            )
+
+            assert bool(errors) == rejected, (declaration, errors)
+            if "friend" in analysis.code:
+                assert any(
+                    "friend declarations are forbidden" in error for error in errors
+                ), errors
+
         shutil.copyfile(fixtures / "module.tpl", root / "MODULE.bazel")
         for extension in ["cpp", "hpp"]:
             shutil.copyfile(
