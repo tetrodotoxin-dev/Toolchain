@@ -40,12 +40,15 @@ COMPILE_ALLOCATION = check(
 LLVM = check(
     name = "llvm",
     srcs = ["llvm.py"],
-    args = [CXX],
+    args = [".bin/bin/$(rootpath //:_candidate_snapshot)"],
     data = [
-        "//source/bazel:toolchains/host/distribution.bzl",
-        "//source/bazel:toolchains/host/repository.bzl",
-        "//source/bazel:toolchains/host/settings.bzl.tpl",
-        "//source/bazel:toolchains/host/tools.build",
+        "//:_candidate_snapshot",
+        "//source:sdk/installation.py",
+        "//source:sdk/linux.json",
+        "//source:sdk/llvm.py",
+        "//source:sdk/normalize.py",
+        "//source:sdk/tools.json",
+        "//source:sdk/windows.json",
     ],
     tags = ["manual"],
 )

@@ -11,7 +11,7 @@ and release guarantees.
 
 ## Using Toolchain
 
-Starting with 0.7.2, each project checks in a `TETRO.project` containing its name,
+Each project checks in a `TETRO.project` containing its name,
 release version and dependencies. Dependency versions are strings:
 
 ```json
@@ -120,6 +120,33 @@ To keep the enviornment simple all tests are built as stand alone binary executa
 such as Bash on Windows. To execute tests from the commandline use `bazel run :tests`
 instead.
 
+### Setup and installed tools
+
+Run `bazel run :setup` before building a project for the first time. Setup
+installs the pinned compiler and host SDK in a shared directory for your user
+account, then sets up the project's Bazel and VS Code configuration. Every
+repository uses the same installed tools. Running setup again reuses completed
+installations and leaves unchanged configuration files alone.
+
+To prepare all supported targets, run `bazel run :setup -- --all`. You can
+also select additional targets with `--target linux`, `--target windows` or
+`--target web`.
+
+Tools are installed under `%LOCALAPPDATA%\Tetrodotoxin\Toolchain` on Windows
+and `$XDG_DATA_HOME/tetrodotoxin/toolchain` on Linux, using
+`~/.local/share/tetrodotoxin/toolchain` when `XDG_DATA_HOME` is unset. Set
+`TETRO_TOOLCHAIN_ROOT` to choose another shared directory. Cleaning a
+workspace leaves these installations intact.
+
+The compiler reads installed SDK headers directly as system headers. Bazel
+tracks the installation identity instead of scanning those folders, while
+continuing to track your project's sources and dependency headers normally.
+Upgrading a compiler or SDK selects a separate installation. For compiler or
+SDK development, use `BAZEL_LLVM` or `TETRO_WINDOWS_SDK`; files selected through
+these overrides remain tracked.
+
+Use `bazel build ... --profile=build.json.gz` to investigate build latency.
+
 ## Release gates
 
 Along with standard tests, Toolchain provides a `:format` command canonicalizes the code
@@ -179,6 +206,7 @@ It can be run with a single command as well. Toolchain still requires `:sdk`
 for formatting and producing it's source snapshot:
 
 ```sh
+bazel run :setup -- --all
 bazel run //validation/integration:integration
 bazel run :sdk
 ```

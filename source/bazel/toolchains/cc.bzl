@@ -29,6 +29,7 @@ load(
     "ELF_LINKER",
     "HOST_SYSTEM",
     "LINKER",
+    "LINUX_SDK",
     "NM",
     "OBJDUMP",
     "PATH",
@@ -37,6 +38,9 @@ load(
     "STRIP",
     "TEMP",
     "WASM_LINKER",
+    "WEB_RESOURCE",
+    "WEB_SDK",
+    "WINDOWS_SDK",
 )
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 
@@ -102,7 +106,7 @@ def _create_config(
             _flags(
                 "common_compile",
                 _COMPILE,
-                _COMPILE_FLAGS +
+                _COMPILE_FLAGS + ["-ffile-prefix-map=" + WEB_SDK + "=toolchain/web"] +
                 [
                     "-fPIC",
                     "-fvisibility=hidden",
@@ -131,11 +135,11 @@ def _create_config(
 
 def _clang_config(ctx):
     """Configure direct Clang compilation against the selected target SDK."""
-    headers = ctx.attr.headers.label.workspace_root
     linux = ctx.attr.target == "linux"
+    headers = LINUX_SDK if linux else WEB_SDK + "/emscripten/cache/sysroot/include"
     if linux:
         features = [
-            _flags("reproducible_compile", _COMPILE, _COMPILE_FLAGS),
+            _flags("reproducible_compile", _COMPILE, _COMPILE_FLAGS + ["-ffile-prefix-map=" + LINUX_SDK + "=toolchain/linux"]),
             _flags(
                 "target_sdk",
                 _COMPILE + _LINK,
@@ -254,16 +258,10 @@ clang_cc_toolchain_config = rule(
 
 def _runner_config(ctx):
     """Configure Emscripten to link standalone Node validation programs."""
-    sdk = ctx.attr.sdk.label.workspace_root
-    resource_directory = sdk + "/lib/clang/22"
+    sdk = WEB_SDK
+    resource_directory = sdk + "/lib/clang/" + WEB_RESOURCE
     sysroot_include = sdk + "/emscripten/cache/sysroot/include"
-    tools = {}
-    for target, name in ctx.attr.tools.items():
-        files = target[DefaultInfo].files.to_list()
-        if len(files) != 1:
-            fail("Web tool " + name + " must supply exactly one executable file")
-
-        tools[name] = files[0].path.removeprefix(sdk + "/")
+    tools = ctx.attr.tools
 
     return _create_config(
         ctx = ctx,
@@ -340,7 +338,7 @@ def _runner_config(ctx):
         ],
         tools = tools,
         includes = [
-            "%workspace%/" + path
+            path
             for path in [
                 resource_directory + "/include",
                 sysroot_include + "/c++/v1",
@@ -357,20 +355,14 @@ wasm_runner_cc_toolchain_config = rule(
     attrs = {
         "node": attr.label(mandatory = True, allow_single_file = True),
         "sdk": attr.label(mandatory = True),
-        "tools": attr.label_keyed_string_dict(allow_files = True, mandatory = True),
+        "tools": attr.string_dict(mandatory = True),
     },
     provides = [CcToolchainConfigInfo],
 )
 
-def _host_tool(path):
-    """Resolve a host executable from the execution root without embedding it."""
-    package_root = Label("//:windows").workspace_root
-    prefix = "../" * len(package_root.split("/")) if package_root else ""
-    return prefix + Label("@host_tools//:files").workspace_root + "/" + path
-
 def _windows_config():
     """Supply our compiler options and SDK to the upstream MSVC grammar."""
-    sdk = Label("@windows_sdk//:files").workspace_root
+    sdk = WINDOWS_SDK
     windows_config(
         name = "windows_config",
         tags = ["manual"],
@@ -392,7 +384,7 @@ def _windows_config():
                                 "/clang:-fno-rtti",
                                 "/clang:-Werror=missing-declarations",
                             ] +
-                            ["/clang:" + flag for flag in _COMPILE_FLAGS] +
+                            ["/clang:" + flag for flag in _COMPILE_FLAGS + ["-ffile-prefix-map=" + WINDOWS_SDK + "=toolchain/windows"]] +
                             ["/imsvc" + RESOURCE_INCLUDE] +
                             [
                                 "/imsvc" + sdk + "/include/" + part
@@ -415,16 +407,14 @@ def _windows_config():
                              ] +
                              ["/LIBPATH:" + sdk + "/lib/" + part for part in ["crt", "ucrt", "um"]],
         host_system_name = HOST_SYSTEM,
-        msvc_cl_path = _host_tool("llvm/bin/" + CLANG.split("/")[-1]),
+        msvc_cl_path = CLANG,
         msvc_env_include = sdk + "/include/crt",
         msvc_env_lib = sdk + "/lib/crt",
         msvc_env_path = PATH,
         msvc_env_tmp = TEMP,
-        msvc_lib_path = _host_tool(
-            ("llvm/bin/" if "/llvm/bin/" in ARCHIVER else "") + ARCHIVER.split("/")[-1],
-        ),
-        msvc_link_path = _host_tool("llvm/bin/" + LINKER.split("/")[-1]),
-        msvc_ml_path = _host_tool("llvm/bin/" + CLANG.split("/")[-1]),
+        msvc_lib_path = ARCHIVER,
+        msvc_link_path = LINKER,
+        msvc_ml_path = CLANG,
         target_libc = "ucrt",
         target_system_name = "windows",
         toolchain_identifier = "clang-windows-x64",
@@ -444,9 +434,9 @@ def _register(name, cpu, os, toolchain, runtime = None):
         toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
     )
 
-# The root bootstrap owns the fixed platform and compiler labels registered by
-# MODULE.bazel. Acquisition rules keep SDK files cached independently of these
-# declarations and the machine-specific host settings.
+# The root bootstrap owns the platform and compiler labels registered by
+# MODULE.bazel. Setup installs the tools once; these declarations bind each
+# target to the installed compiler and SDK identities.
 # buildifier: disable=unnamed-macro
 def toolchains():
     """Declare the native and Web platforms, configurations and registrations."""
@@ -576,7 +566,6 @@ def toolchains():
     _register("windows_x64", "x86_64", "windows", ":windows_toolchain")
     _register("wasm32", "wasm32", "emscripten", ":wasm32_toolchain", ":wasm_hosted")
 
-    # Emscripten tool paths must stay relative to their SDK repository.
     _register(
         "wasm32_runner",
         "wasm32",

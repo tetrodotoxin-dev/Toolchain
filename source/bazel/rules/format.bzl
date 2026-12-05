@@ -47,6 +47,7 @@ _format = rule(
     implementation = _format_impl,
     executable = True,
     attrs = {
+        "_installation": attr.label(default = Label("@host_tools//:files")),
         "_configuration": attr.label(
             default = Label("//source/bazel:rules/.clang-format"),
             allow_single_file = True,

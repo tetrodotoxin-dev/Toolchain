@@ -46,13 +46,6 @@ windows_sdk = use_repo_rule(
 
 windows_sdk(name = "windows_sdk")
 
-llvm_distribution = use_repo_rule(
-    "//source/bazel:toolchains/host/distribution.bzl",
-    "llvm_distribution",
-)
-
-llvm_distribution(name = "llvm_distribution")
-
 host_tools = use_repo_rule(
     "//source/bazel:toolchains/host/repository.bzl",
     "host_tools",

@@ -7,10 +7,6 @@ def _python(ctx):
         "python.exe" if "windows" in ctx.os.name.lower() else "python",
     )
 
-def copy_tool(ctx, source, destination):
-    """Materialize executable aliases so cached trees retain no fetch-root links."""
-    normalize_sdk(ctx, "copy", [str(ctx.path(source)), str(ctx.path(destination))])
-
 def normalize_sdk(ctx, target, arguments = []):
     """Keep normalized SDK contents independent of host LLVM settings."""
     script = ctx.path(Label("//source:sdk/normalize.py"))

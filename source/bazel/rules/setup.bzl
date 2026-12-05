@@ -1,8 +1,9 @@
 # Copyright (c) 2023-present Matt Kaes and contributors
 
-"""Install the shared Bazel and VS Code configuration at the project root."""
+"""Install shared tools and the project's Bazel and VS Code configuration."""
 
 load("@host_tools//:settings.bzl", "HOST_SYSTEM")
+load(":rules/python.bzl", "python_launcher")
 
 def _install(ctx):
     """Prepare the shared configuration and its host installer.
@@ -15,7 +16,7 @@ def _install(ctx):
     """
     directory = ctx.label.name + ".files"
     outputs = []
-    for source in ctx.files._configuration + [ctx.file._bazelrc]:
+    for source in ctx.files._configuration + ctx.files._installation + [ctx.file._bazelrc, ctx.file._metadata]:
         output = ctx.actions.declare_file(directory + "/" + source.basename)
         ctx.actions.symlink(output = output, target_file = source)
         outputs.append(output)
@@ -29,18 +30,10 @@ def _install(ctx):
         ctx.actions.symlink(output = output, target_file = header)
         outputs.append(output)
 
-    executable = ctx.actions.declare_file(
-        ctx.label.name + (".cmd" if HOST_SYSTEM == "windows" else ".sh"),
-    )
-
-    ctx.actions.expand_template(
-        template = ctx.file._launcher,
-        output = executable,
-        substitutions = {},
-        is_executable = True,
-    )
-
-    outputs.append(executable)
+    driver = ctx.actions.declare_file(ctx.label.name + ".py")
+    ctx.actions.symlink(output = driver, target_file = ctx.file._driver)
+    executable = python_launcher(ctx, driver)
+    outputs.extend([driver, executable])
 
     runfiles = ctx.runfiles(files = outputs)
     return [
@@ -53,10 +46,16 @@ _setup = rule(
     attrs = {
         "_launcher": attr.label(
             default = Label(
-                "//source/bazel:rules/setup.cmd" if HOST_SYSTEM == "windows" else "//source/bazel:rules/setup.sh",
+                "//source/bazel:rules/python.cmd.tpl" if HOST_SYSTEM == "windows" else "//source/bazel:rules/python.sh.tpl",
             ),
             allow_single_file = True,
         ),
+        "_driver": attr.label(default = Label("//source/bazel:rules/setup.py"), allow_single_file = True),
+        "_metadata": attr.label(default = Label("@host_tools//:installation.json"), allow_single_file = True),
+        "_installation": attr.label_list(default = [
+            Label("//source:sdk/" + name)
+            for name in ["installation.py", "acquire.py", "normalize.py", "llvm.py", "tools.json", "linux.json", "windows.json"]
+        ], allow_files = True),
         "_bazelrc": attr.label(default = Label("//:.bazelrc"), allow_single_file = True),
         "_headers": attr.label(default = Label("//source:header_files")),
         "_configuration": attr.label_list(
@@ -73,24 +72,19 @@ _setup = rule(
 )
 
 def setup(name = "setup"):
-    """Declare `bazel run :setup` to install shared Bazel and editor settings.
+    """Prepare the shared compiler, target SDKs and project editor settings.
 
-    Toolchain owns the Bazel defaults in its root .bazelrc. Consumers install
-    that file and the shared .vscode files as ignored setup outputs. Local
-    overrides belong in .bazelrc.local and remain separate from these files.
-    Repeating setup replaces changed configuration and retains identical files.
-    The deprecated :vscode command resolves to the same installer.
+    Setup installs the host environment by default. --target adds Linux,
+    Windows or Web, and --all installs every supported target. Installations
+    are shared across repositories and remain in place after workspace cleanup.
+    Vendor pins and the extraction recipe identify each immutable installation;
+    completed installations are reused without scanning their contents.
 
-    The shared files run //:tests, //:benchmarks and
-    //validation/integration:integration.
-    Debug and Release profiles build all targets in the selected mode, then
-    launch either executable under CodeLLDB.
-    Formatting tasks use //:format so TETRO.project supplies SDK include order.
-    IntelliSense uses source/ for the project's public include paths and
-    Bazel's generated include trees under .bin/out for dependencies. That root
-    retains Debug and Release headers when a formatter command changes .bin/bin
-    to another configuration. Setup supplies a header view for Toolchain's
-    compiler vocabulary; component targets supply the SDK virtual include trees.
+    TETRO_TOOLCHAIN_ROOT selects the shared directory. BAZEL_LLVM and
+    TETRO_WINDOWS_SDK select mutable development installations instead.
+    Setup replaces changed .bazelrc and .vscode files, preserves identical
+    files and leaves .bazelrc.local alone. Editor settings reference the
+    installed compiler and SDK headers as well as project dependency views.
 
     Args:
         name: Installer target name, defaulting to setup at the project root.

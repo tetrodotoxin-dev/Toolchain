@@ -90,7 +90,9 @@ def main():
         print("SDK releases run through `bazel run :sdk`", file=sys.stderr)
         return 1
 
-    descriptor = json.loads((Path(workspace) / "TETRO.project").read_text(encoding="utf-8"))
+    descriptor = json.loads(
+        (Path(workspace) / "TETRO.project").read_text(encoding="utf-8")
+    )
     if (descriptor["name"], descriptor["version"]) != (sys.argv[1], sys.argv[2]):
         print("Release identity disagrees with TETRO.project", file=sys.stderr)
         return 1
@@ -117,6 +119,7 @@ def main():
     ]
 
     stages = [
+        ["run", "//:setup", "--", "--all"],
         ["run", "//:tests"],
     ]
 
@@ -125,7 +128,13 @@ def main():
 
     for arguments in stages:
         result = subprocess.run(
-            [*command, *arguments, *options], cwd=workspace, env=environment
+            (
+                [*command, *arguments]
+                if arguments[1] == "//:setup"
+                else [*command, *arguments, *options]
+            ),
+            cwd=workspace,
+            env=environment,
         )
 
         if result.returncode:

@@ -139,8 +139,6 @@ if __name__ == "__main__":
         linux(root)
     elif sys.argv[1] == "windows":
         windows(root, sys.argv[2])
-    elif sys.argv[1] == "copy":
-        shutil.copy2(sys.argv[2], sys.argv[3])
 
     else:
         raise ValueError("Unknown SDK filesystem: " + sys.argv[1])
