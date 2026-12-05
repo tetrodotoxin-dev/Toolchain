@@ -181,6 +181,7 @@ library(
     ],
     defines = ["TOOLCHAIN_PROJECT_VALUE=1"],
     includes = ["sdk/private"],
+    module = "tetro_toolchain",
     deps = [":runtime_static"] +
            select(
                {
@@ -201,6 +202,7 @@ library(
     defines = ["TOOLCHAIN_PROJECT_VALUE=1"],
     includes = ["sdk/private"],
     linkage = "shared",
+    module = "tetro_toolchain",
     deps = [":runtime"] +
            select(
                {

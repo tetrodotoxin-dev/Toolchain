@@ -205,6 +205,7 @@ package_release(
     testonly = True,
     component_dependencies = {"api": []},
     components = {"//validation/data:dependency_api": "api"},
+    project = "tetro_toolchain",
     shared = "//validation/data:dependency_shared",
     static = "//validation/data:dependency_static",
     tags = ["manual"],
