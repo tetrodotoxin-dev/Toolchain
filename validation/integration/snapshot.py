@@ -17,19 +17,28 @@ import tempfile
 def run(snapshot, root, version, status=0):
     output = io.StringIO()
     with redirect_stdout(output), redirect_stderr(output):
-        result = snapshot(root, "toolchain", version)
+        result = snapshot(
+            root,
+            "toolchain",
+            version,
+            Path("source/bazel/bootstrap.MODULE.bazel").resolve(),
+        )
 
     assert result == status, output.getvalue()
     return output.getvalue()
 
 
 if __name__ == "__main__":
-    snapshot = runpy.run_path("source/bazel/release/sdk.py")["snapshot"]
     version = "1.0.0"
     with tempfile.TemporaryDirectory(
         prefix="toolchain-snapshot-test-\u00e9-"
     ) as temporary:
-        root = Path(temporary)
+        directory = Path(temporary)
+        driver = directory / "sdk.py"
+        driver.write_bytes(Path("source/bazel/release/sdk.py").read_bytes())
+        snapshot = runpy.run_path(str(driver))["snapshot"]
+        root = directory / "repository"
+        root.mkdir()
         subprocess.run(["git", "init", "--quiet"], cwd=root, check=True)
         subprocess.run(
             ["git", "config", "user.email", "validation@tetrodotoxin.dev"],
@@ -45,7 +54,10 @@ if __name__ == "__main__":
 
         (root / ".gitignore").write_text(".bin/\nignored.txt\n")
         (root / "source").mkdir()
-        (root / "TETRO.project").write_text(json.dumps({"name": "toolchain", "version": version, "dependencies": {}}), encoding="utf-8")
+        (root / "TETRO.project").write_text(
+            json.dumps({"name": "toolchain", "version": version, "dependencies": {}}),
+            encoding="utf-8",
+        )
 
         executable = root / "source/tool.sh"
         executable.write_text("#!/bin/sh\nexit 0\n")
@@ -86,10 +98,12 @@ if __name__ == "__main__":
         archive = root / f".bin/release/toolchain-{version}-source.tar.gz"
         assert archive.exists(), first
         generated = root / ".bin/release"
-        assert (generated / "TETRO.project").read_bytes() == (root / "TETRO.project").read_bytes()
+        assert (generated / "TETRO.project").read_bytes() == (
+            root / "TETRO.project"
+        ).read_bytes()
         bootstrap = (generated / "MODULE.bazel").read_text(encoding="utf-8")
         assert hashlib.sha256(archive.read_bytes()).hexdigest() in bootstrap
-        assert '@TOOLCHAIN_' not in bootstrap
+        assert "@TOOLCHAIN_" not in bootstrap
         assert 'use_repo(packages, "packages")' in bootstrap
         assert f"/toolchain-{version}-source.tar.gz" in bootstrap
 

@@ -756,6 +756,7 @@ def sdk(name = "sdk", archives = [], **kwargs):
                         NAME,
                         VERSION,
                         "$(execpath //:format)",
+                        "$(execpath " + str(Label("//source/bazel:bootstrap.MODULE.bazel")) + ")",
                     ] +
                     archives,
         data = ["//:format", Label("//source/bazel:bootstrap.MODULE.bazel")],

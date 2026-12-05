@@ -26,7 +26,7 @@ def git(root, *arguments):
     ).stdout.strip()
 
 
-def snapshot(root, project, version):
+def snapshot(root, project, version, template):
     try:
         repository = Path(git(root, "rev-parse", "--show-toplevel")).resolve()
     except subprocess.CalledProcessError as error:
@@ -71,7 +71,6 @@ def snapshot(root, project, version):
 
     shutil.copyfile(root / "TETRO.project", directory / "TETRO.project")
     if project == "toolchain":
-        template = Path(__file__).resolve().parents[1] / "bootstrap.MODULE.bazel"
         content = template.read_text(encoding="utf-8")
         content = content.replace("@TOOLCHAIN_VERSION@", version)
         content = content.replace("@TOOLCHAIN_SHA256@", digest)
@@ -86,7 +85,7 @@ def snapshot(root, project, version):
 def main():
     workspace = os.environ.get("BUILD_WORKSPACE_DIRECTORY")
     execroot = os.environ.get("BUILD_EXECROOT")
-    if not workspace or not execroot or len(sys.argv) < 4:
+    if not workspace or not execroot or len(sys.argv) < 5:
         print("SDK releases run through `bazel run :sdk`", file=sys.stderr)
         return 1
 
@@ -123,8 +122,8 @@ def main():
         ["run", "//:tests"],
     ]
 
-    if len(sys.argv) > 4:
-        stages.append(["build", *sys.argv[4:]])
+    if len(sys.argv) > 5:
+        stages.append(["build", *sys.argv[5:]])
 
     for arguments in stages:
         result = subprocess.run(
@@ -140,7 +139,7 @@ def main():
         if result.returncode:
             return result.returncode
 
-    if len(sys.argv) > 4:
+    if len(sys.argv) > 5:
         output = subprocess.check_output(
             [*command, "info", "bazel-bin", *options],
             cwd=workspace,
@@ -150,15 +149,20 @@ def main():
         ).strip()
 
         for package in dict.fromkeys(
-            target.split(":", 1)[0].removeprefix("//") for target in sys.argv[4:]
+            target.split(":", 1)[0].removeprefix("//") for target in sys.argv[5:]
         ):
             print("SDK bundles: " + str(Path(output) / package), flush=True)
 
-    status = snapshot(Path(workspace).resolve(), sys.argv[1], sys.argv[2])
-    if status or len(sys.argv) == 4:
+    status = snapshot(
+        Path(workspace).resolve(),
+        sys.argv[1],
+        sys.argv[2],
+        Path(execroot) / sys.argv[4],
+    )
+    if status or len(sys.argv) == 5:
         return status
 
-    expression = "set(" + " ".join(sys.argv[4:]) + ")"
+    expression = "set(" + " ".join(sys.argv[5:]) + ")"
     files = subprocess.check_output(
         [*command, "cquery", expression, "--output=files", *options],
         cwd=workspace,
