@@ -109,7 +109,10 @@ FORWARD_DECLARATION = re.compile(
 HEADER_NAMESPACE = re.compile(
     r"\bnamespace\s+([A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*)\s*\{"
 )
-STANDALONE_CLASS = re.compile(r"(?m)^[ \t]*class\s+[A-Za-z_][A-Za-z0-9_]*\b")
+CPP_CLASS = re.compile(r"(?m)^[ \t]*(?:class|enum\s+(?:class|struct))\s+[A-Za-z_]\w*\b")
+CPLUSPLUS_TEST = re.compile(
+    r"(!?)\s*(?:__cplusplus|defined\s*(?:\(\s*__cplusplus\s*\)|\s+__cplusplus))"
+)
 PLATFORM_CONDITION = re.compile(
     r"\b(?:PERI_(?:LINUX|WINDOWS|WASM|MACOS|FREEBSD)|"
     r"_WIN32|__linux__|__APPLE__|__EMSCRIPTEN__|__FreeBSD__)\b"
@@ -414,21 +417,6 @@ def pascal_name(value):
     return "".join(words)
 
 
-def public_header_identity(path):
-    parts = path.parts
-    source = max(
-        (index for index, part in enumerate(parts) if part == "source"),
-        default=-1,
-    )
-
-    relative = parts[source + 1 :]
-    if source < 0 or path.suffix != ".hpp" or len(relative) < 2:
-        return None
-
-    namespace = "::".join(pascal_name(part) for part in relative[:-1])
-    return namespace, pascal_name(path.stem)
-
-
 def direct_namespace_types(code, declaration):
     opening = code.find("{", declaration.start(), declaration.end())
     if opening < 0:
@@ -461,18 +449,11 @@ def source_location_extension(expected_namespace, expected_object, namespace, co
     )
 
 
-def compiler_prelude(path, expected_object, source):
-    identity = public_header_identity(path)
-    if not identity:
-        return False
-
-    parts = path.parts
-    source_index = max(index for index, part in enumerate(parts) if part == "source")
-    relative = parts[source_index + 1 :]
+def compiler_prelude(path, relative, expected_object, source):
     c_header = path.with_suffix(".h")
-    c_include = "/".join(relative[:-1] + (c_header.name,))
+    c_include = relative.with_suffix(".h").as_posix()
     return (
-        expected_object == pascal_name(relative[0])
+        expected_object == pascal_name(relative.parts[0])
         and c_header.is_file()
         and f'#include "{c_include}"' in source
     )
@@ -512,17 +493,21 @@ def private_header_errors(path, source, code):
     return []
 
 
-def header_identity_errors(path, source, code):
+def header_identity_errors(path, root, source, code):
     """Match each public C++ header to its namespace and primary object."""
     if private_header(path, code):
         return []
 
-    identity = public_header_identity(path)
-    if not identity:
+    source_root = root / "source"
+    if path.suffix != ".hpp" or not path.is_relative_to(source_root):
+        return []
+    relative = path.relative_to(source_root)
+    if len(relative.parts) < 2:
         return []
 
-    expected_namespace, expected_object = identity
-    prelude = compiler_prelude(path, expected_object, source)
+    expected_namespace = "::".join(pascal_name(part) for part in relative.parts[:-1])
+    expected_object = pascal_name(relative.stem)
+    prelude = compiler_prelude(path, relative, expected_object, source)
     errors = []
     if not re.search(r"^#pragma\s+once\s*$", source, re.MULTILINE):
         errors.append(f"{path}:1: public C++ headers begin with '#pragma once'")
@@ -562,20 +547,59 @@ def header_identity_errors(path, source, code):
     return errors
 
 
+def condition_in_c(kind, expression):
+    """Evaluate explicit language guards. Other build settings remain unknown."""
+    if kind == "else":
+        return True
+    if kind in {"if", "elif"}:
+        test = CPLUSPLUS_TEST.fullmatch(expression)
+        return bool(test.group(1)) if test else None
+    if expression == "__cplusplus":
+        return kind in {"ifndef", "elifndef"}
+    return None
+
+
 def c_header_api_errors(path, source, code):
-    """Keep standalone C++ facades out of C ABI headers."""
+    """Report the first C++ namespace or class a C reader could encounter."""
     if path.suffix != ".h":
         return []
 
-    declarations = list(HEADER_NAMESPACE.finditer(code))
-    declarations.extend(STANDALONE_CLASS.finditer(code))
+    declarations = {
+        line_at(source, match.start())
+        for pattern in (HEADER_NAMESPACE, CPP_CLASS)
+        for match in pattern.finditer(code)
+    }
     if not declarations:
         return []
 
-    line = min(line_at(source, declaration.start()) for declaration in declarations)
-    return [
-        f"{path}:{line}: standalone C++ namespaces and classes live in a paired .hpp header; keep the .h surface rooted in ABI records"
-    ]
+    # In C, __cplusplus is undefined. Either arm of an unrelated feature
+    # switch can be compiled, even when the formatter's host selects only one.
+    lines = code.splitlines()
+    physical = source.splitlines()
+    branches = []
+    visible = True
+    index = 0
+    while index < len(lines):
+        end = logical_end(physical, index)
+        kind = directive(lines[index])
+        if kind == "endif" and branches:
+            visible, _ = branches.pop()
+        elif kind in CONDITIONAL_DIRECTIVES:
+            if kind in {"if", "ifdef", "ifndef"}:
+                branches.append((visible, visible))
+            condition = re.sub(r"\\[ \t]*\n", "", "\n".join(lines[index : end + 1]))
+            condition = re.sub(r"^\s*#\s*\w+\s*", "", condition).strip()
+            if branches:
+                outer, remaining = branches[-1]
+                matches_c = condition_in_c(kind, condition)
+                visible = remaining and matches_c is not False
+                branches[-1] = (outer, remaining and matches_c is not True)
+        elif visible:
+            for line in range(index + 1, end + 2):
+                if line in declarations:
+                    return [f"{path}:{line}: guard C++ namespaces and classes in .h with __cplusplus"]
+        index = end + 1
+    return []
 
 
 def namespace_errors(path, source, code):
@@ -1769,7 +1793,7 @@ def source_errors(
     return (
         private_header_errors(path, source, code)
         + c_header_api_errors(path, source, code)
-        + header_identity_errors(path, source, code)
+        + header_identity_errors(path, root, source, code)
         + namespace_errors(path, source, code)
         + qualified_namespace_errors(path, source, code, namespace_roots)
         + implementation_header_errors(path, root, source)
