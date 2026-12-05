@@ -31,7 +31,10 @@ def run(program, *arguments, status=0, color=False):
 
 def verify_tests(program, reporting, skipped, empty, source):
     output = run(program)
-    assert "5 / 5 (100.00%)" in output, output
+    expected_count = 6 if os.name == "nt" else 5
+    assert f"{expected_count} / {expected_count} (100.00%)" in output, output
+    if os.name == "nt":
+        assert re.search(r"\[ PASS\s+\] utf8\s", output), output
     for name in [
         "single_evaluation",
         "byte_ranges",

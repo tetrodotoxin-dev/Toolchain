@@ -307,6 +307,7 @@ def validate(name, record, destination, system):
                 "clang-cl",
                 "clang-format",
                 "llvm-lib",
+                "llvm-rc",
                 "lld-link",
                 "wasm-ld",
             )

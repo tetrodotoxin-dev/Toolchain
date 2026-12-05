@@ -13,6 +13,7 @@ exports_files(
     ) + [
         "bootstrap.MODULE.bazel",
         "rules/.clang-format",
+        "toolchains/windows/utf8.manifest",
     ],
 )
 
@@ -29,5 +30,6 @@ filegroup(
         "BUILD",
         "bootstrap.MODULE.bazel",
         "rules/.clang-format",
+        "toolchains/windows/utf8.manifest",
     ],
 )

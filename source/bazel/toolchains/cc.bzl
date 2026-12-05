@@ -52,8 +52,10 @@ load(
     "@rules_cc//cc/private/toolchain:windows_cc_toolchain_config.bzl",
     windows_config = "cc_toolchain_config",
 )
+load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains:cc_toolchain.bzl", "cc_toolchain")
 load("@rules_cc//cc/toolchains:cc_toolchain_config_info.bzl", "CcToolchainConfigInfo")
+load("@rules_cc//cc/toolchains:feature.bzl", "cc_feature")
 load(":toolchains/linux/repository.bzl", _GCC_DIRECTORY = "GCC_DIRECTORY")
 
 _COMPILE = [ACTION_NAMES.c_compile, ACTION_NAMES.cpp_compile]
@@ -360,13 +362,55 @@ wasm_runner_cc_toolchain_config = rule(
     provides = [CcToolchainConfigInfo],
 )
 
+def _manifest_resource(ctx):
+    """Compile process metadata without a Microsoft manifest merger."""
+    script = ctx.actions.declare_file(ctx.label.name + ".rc")
+    resource = ctx.actions.declare_file(ctx.label.name + ".res")
+    ctx.actions.write(script, '1 24 "' + ctx.file.manifest.path + '"\n')
+
+    # Compile the manifest as a resource directly. Manifest merging would need
+    # Microsoft's mt.exe when the pinned LLVM build has no XML library.
+    ctx.actions.run(
+        executable = CXX.rsplit("/", 1)[0] + ("/llvm-rc.exe" if HOST_SYSTEM == "windows" else "/llvm-rc"),
+        arguments = ["/FO", resource.path, script.path],
+        inputs = [script, ctx.file.manifest] + ctx.files._installation,
+        outputs = [resource],
+        mnemonic = "WindowsManifest",
+    )
+    return [DefaultInfo(files = depset([resource]))]
+
+_windows_manifest = rule(
+    implementation = _manifest_resource,
+    attrs = {
+        "manifest": attr.label(allow_single_file = True, mandatory = True),
+        "_installation": attr.label(default = Label("@host_tools//:files")),
+    },
+)
+
 def _windows_config():
     """Supply our compiler options and SDK to the upstream MSVC grammar."""
     sdk = WINDOWS_SDK
+    manifest = Label("//source/bazel:toolchains/windows/utf8.manifest")
+    _windows_manifest(name = "_windows_utf8_resource", manifest = manifest, tags = ["manual"])
+    cc_args(
+        name = "_windows_utf8_args",
+        actions = ["@rules_cc//cc/toolchains/actions:cpp_link_executable"],
+        args = ["/MANIFEST:NO", "{manifest}"],
+        format = {"manifest": ":_windows_utf8_resource"},
+        data = [":_windows_utf8_resource"],
+        tags = ["manual"],
+    )
+    cc_feature(
+        name = "_windows_utf8",
+        feature_name = "utf8_process",
+        args = [":_windows_utf8_args"],
+        tags = ["manual"],
+    )
     windows_config(
         name = "windows_config",
         tags = ["manual"],
         abi_version = "msvc",
+        extra_enabled_features = [":_windows_utf8"],
         all_compile_flags = [
                                 "/Brepro",
                                 "/X",
@@ -547,14 +591,20 @@ def toolchains():
         tags = ["manual"],
     )
 
+    native.filegroup(
+        name = "windows_linker_files",
+        srcs = [":windows_files", ":_windows_utf8_resource"],
+        tags = ["manual"],
+    )
+
     cc_toolchain(
         name = "windows_toolchain",
-        all_files = ":windows_files",
+        all_files = ":windows_linker_files",
         ar_files = ":windows_files",
         as_files = ":windows_empty",
         compiler_files = ":windows_files",
         dwp_files = ":windows_empty",
-        linker_files = ":windows_files",
+        linker_files = ":windows_linker_files",
         objcopy_files = ":windows_empty",
         strip_files = ":windows_empty",
         supports_param_files = 1,
