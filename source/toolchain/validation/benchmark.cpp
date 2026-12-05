@@ -188,9 +188,11 @@ static auto measure(const BenchmarkInstance& benchmark, CppSize width) -> void {
     // Check elapsed time once per sixteen samples to limit clock overhead for
     // short bodies. This is a soft budget: every invocation finishes, and at
     // least sixteen samples are collected even when a benchmark is slow.
-    if (!(sample_count & 15) &&
-        monotonic_clock.time_ns() - started >= 1'500'000'000) {
-      break;
+    if (!(sample_count & 15)) {
+      const auto elapsed = monotonic_clock.time_ns() - started;
+      if (elapsed >= 1'500'000'000) {
+        break;
+      }
     }
   }
 
@@ -244,8 +246,9 @@ S32 main(S32 argc, const char* argv[]) {
   CppSize width = 26;
   for (CppSize i = 0; i < count; ++i) {
     const auto& benchmark = benchmarks[i];
-    if (matches(benchmark.name, filter) ||
-        matches(benchmark.harness->name, filter)) {
+    const bool name_matches = matches(benchmark.name, filter);
+    const bool harness_matches = matches(benchmark.harness->name, filter);
+    if (name_matches || harness_matches) {
       const auto length = benchmark.name.size;
       if (length > width) {
         width = length;
@@ -283,8 +286,10 @@ S32 main(S32 argc, const char* argv[]) {
     // selected benchmark therefore retains the Harness reference accepted by
     // construction.
     __builtin_assume(benchmark.harness != nullptr);
-    if (!matches(benchmark.name, filter) &&
-        !matches(benchmark.harness->name, filter)) {
+
+    const bool name_matches = matches(benchmark.name, filter);
+    const bool harness_matches = matches(benchmark.harness->name, filter);
+    if (!name_matches && !harness_matches) {
       continue;
     }
 

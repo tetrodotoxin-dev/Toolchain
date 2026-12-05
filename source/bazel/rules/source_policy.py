@@ -603,7 +603,9 @@ def c_header_api_errors(path, source, code):
         elif visible:
             for line in range(index + 1, end + 2):
                 if line in declarations:
-                    return [f"{path}:{line}: guard C++ namespaces and classes in .h with __cplusplus"]
+                    return [
+                        f"{path}:{line}: guard C++ namespaces and classes in .h with __cplusplus"
+                    ]
         index = end + 1
     return []
 
@@ -808,6 +810,83 @@ def declaration_errors(path, root, project, source, code):
             f"{path}:{line_at(source, match.start())}: declarations include their complete owner"
         )
 
+    return errors
+
+
+def condition_errors(path, analysis):
+    """Keep conditional operations explicit without changing short-circuit order."""
+    tokens = analysis.tokens
+    parentheses = analysis.delimiters["("]
+    braces = analysis.delimiters["{"]
+    unevaluated = {"sizeof", "alignof", "decltype", "noexcept"}
+    mutations = {
+        "=",
+        "+=",
+        "-=",
+        "*=",
+        "/=",
+        "%=",
+        "&=",
+        "|=",
+        "^=",
+        "<<=",
+        ">>=",
+        "++",
+        "--",
+    }
+    errors = []
+    for index, (keyword, start, _) in enumerate(tokens):
+        if keyword != "if" or index + 1 >= len(tokens):
+            continue
+        opening = index + 1
+        if tokens[opening][0] != "(" or opening not in parentheses:
+            continue
+        closing = parentheses[opening]
+        selected = []
+        cursor = opening + 1
+        while cursor < closing:
+            token = tokens[cursor][0]
+            if token == "{" and executable_scope(tokens, cursor, parentheses):
+                cursor = braces.get(cursor, cursor) + 1
+                continue
+            if token in unevaluated and cursor + 1 in parentheses:
+                cursor = parentheses[cursor + 1] + 1
+                continue
+            if token == ";":
+                selected = []
+            else:
+                selected.append(cursor)
+            cursor += 1
+        compound = any(
+            tokens[position][0] in {"||", "and", "or"}
+            or (
+                tokens[position][0] == "&&"
+                and (
+                    tokens[position + 1][0] not in {">", ">>", ","}
+                    or analysis.code[
+                        tokens[position][2] : tokens[position + 1][1]
+                    ].strip()
+                )
+            )
+            for position in selected
+        )
+        if not compound:
+            continue
+        for position in selected:
+            token = tokens[position][0]
+            previous = tokens[position - 1][0]
+            call = token == "(" and (
+                previous in {")", "]", "}", ">", ">>"}
+                or (
+                    previous not in {"and", "or", "not"}
+                    and bool(re.fullmatch(r"[A-Za-z_]\w*", previous))
+                )
+            )
+            if call or token in mutations:
+                errors.append(
+                    f"{path}:{line_at(analysis.source, start)}: compound if conditions use named results; keep calls and mutations in preceding statements or separate guards"
+                )
+                break
     return errors
 
 
@@ -1814,6 +1893,7 @@ def source_errors(
             ),
         )
         + declaration_errors(path, root, project, source, code)
+        + condition_errors(path, analysis)
         + trailing_return_errors(path, analysis)
         + raw_allocation_errors(path, root, project, analysis)
         + flexible_type_errors(path, root, project, analysis)

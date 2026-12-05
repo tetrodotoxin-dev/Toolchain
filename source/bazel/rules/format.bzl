@@ -88,7 +88,10 @@ def format():
     TETRO.project. Source validation verifies that generated
     configuration together with namespace structure, complete declarations,
     state ownership, preprocessor boundaries, multiline brace boundaries and
-    lexical paragraph order in the selected sources.
+    lexical paragraph order in the selected sources. Compound runtime if
+    conditions compare named results; calls and state changes belong in
+    preceding statements or separate guards. Compile-time type checks keep
+    their constexpr form.
     """
     if native.package_name():
         fail("format must be declared from the repository root BUILD file")

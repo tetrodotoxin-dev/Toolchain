@@ -62,8 +62,19 @@ S32 main(S32 argc, char**) {
   std::atomic<S32> count(argc);
   const std::nothrow_t tag;
   (void)tag;
-  if (::operator new(sizeof(argc), &argc) != &argc ||
-      ::operator new[](sizeof(argc), &argc) != &argc || count.load() != argc) {
+
+  const auto scalar = ::operator new(sizeof(argc), &argc);
+  if (scalar != &argc) {
+    return 1;
+  }
+
+  const auto array = ::operator new[](sizeof(argc), &argc);
+  if (array != &argc) {
+    return 1;
+  }
+
+  const auto observed_count = count.load();
+  if (observed_count != argc) {
     return 1;
   }
 

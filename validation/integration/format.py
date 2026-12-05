@@ -27,9 +27,7 @@ def run(formatter, root, *arguments, status=0):
 
 if __name__ == "__main__":
     policy_path = Path("source/bazel/rules/source_policy.py")
-    specification = importlib.util.spec_from_file_location(
-        "source_policy", policy_path
-    )
+    specification = importlib.util.spec_from_file_location("source_policy", policy_path)
     policy = importlib.util.module_from_spec(specification)
     sys.modules[specification.name] = policy
     specification.loader.exec_module(policy)
@@ -70,7 +68,56 @@ if __name__ == "__main__":
                     "friend declarations are forbidden" in error for error in errors
                 ), errors
 
+        for expression, rejected in (
+            ("ready && write()", True),
+            ("write() || close()", True),
+            ("ready() && valid", True),
+            ("ready && (object.get_value() > 0)", True),
+            ("ready && invoke<Value<Other>>()", True),
+            ("ready() && 1 > 0", True),
+            ("ready and write()", True),
+            ("Result{write()} && valid", True),
+            ("ready && (++index < size)", True),
+            ("ready && (value = next)", True),
+            ("!write()", False),
+            ("ready && valid", False),
+            ("ready and (valid or done)", False),
+            ("(count > 0) && (count < size)", False),
+            ("ready && sizeof(call())", False),
+            ("ready && noexcept(call())", False),
+            ("query<Value&&>()", False),
+            ("predicate([] { return left && right; })", False),
+        ):
+            analysis = policy.SourceAnalysis("if (" + expression + ") {}")
+            errors = policy.condition_errors(source / "value.cpp", analysis)
+            assert bool(errors) == rejected, (expression, errors)
+        assert not policy.condition_errors(
+            source / "value.cpp",
+            policy.SourceAnalysis("if constexpr (test<Type>() && valid) {}"),
+        )
+
         shutil.copyfile(fixtures / "project.tpl", root / "TETRO.project")
+        forbidden = source / "friend.hpp"
+        forbidden.write_text(
+            "#pragma once\nnamespace Example::Module {\n"
+            "class Friend { friend class Consumer; };\n}\n",
+            encoding="utf-8",
+        )
+        for options in ([], ["--no_comment_checks"]):
+            result = run(formatter, root, *options, str(forbidden), status=1)
+            assert "friend declarations are forbidden" in result.stderr, result.stderr
+        forbidden.unlink()
+        condition = source / "condition.cpp"
+        condition.write_text(
+            '#include "value.hpp"\nusing namespace Example::Module;\n'
+            "auto check() -> void { if (ready() && valid) {} }\n",
+            encoding="utf-8",
+        )
+        result = run(formatter, root, "--no_comment_checks", str(condition), status=1)
+        assert (
+            "compound if conditions use named results" in result.stderr
+        ), result.stderr
+        condition.unlink()
         for extension in ["cpp", "hpp"]:
             shutil.copyfile(
                 fixtures / ("before." + extension + ".tpl"),
@@ -160,7 +207,9 @@ if __name__ == "__main__":
             encoding="utf-8",
         )
         result = run(formatter, root, "--no_comment_checks", str(nested), status=1)
-        assert "public header namespaces match 'Source::Lexical'" in result.stderr, result.stderr
+        assert (
+            "public header namespaces match 'Source::Lexical'" in result.stderr
+        ), result.stderr
 
         hybrid = source / "status.h"
         hybrid.write_text(
@@ -187,10 +236,13 @@ if __name__ == "__main__":
             hybrid.write_text(exposed + "\n", encoding="utf-8")
             result = run(formatter, root, "--no_comment_checks", str(hybrid), status=1)
             line = next(
-                i for i, text in enumerate(hybrid.read_text().splitlines(), 1)
+                i
+                for i, text in enumerate(hybrid.read_text().splitlines(), 1)
                 if "Exposed" in text
             )
-            assert f":{line}: guard C++ namespaces and classes" in result.stderr, result.stderr
+            assert (
+                f":{line}: guard C++ namespaces and classes" in result.stderr
+            ), result.stderr
 
     print(
         "Four formatter fixtures matched expected bytes and diagnostics; repeat formatting preserved the output."
