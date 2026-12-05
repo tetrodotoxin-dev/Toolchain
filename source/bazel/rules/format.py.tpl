@@ -5,7 +5,6 @@
 
 import argparse
 import json
-from concurrent.futures import ProcessPoolExecutor
 import os
 from pathlib import Path
 import re
@@ -268,6 +267,8 @@ def main():
         if workers == 1:
             batches = [format_batch(batches[0])]
         else:
+            from concurrent.futures import ProcessPoolExecutor
+
             with ProcessPoolExecutor(max_workers=workers) as processes:
                 batches = list(processes.map(format_batch, batches))
 
@@ -289,13 +290,16 @@ def main():
             elif verdict.decision == "Warn":
                 warnings.append(diagnostic(verdict))
 
-    errors.extend(
-        duplicate_implementation_type_errors(
-            [path for path in discover(root) if path.suffix == ".cpp"],
-            files,
-            parsed,
+    implementations = [path for path in files if path.suffix == ".cpp"]
+    if implementations:
+        candidates = files if arguments.all or not arguments.files else discover(root)
+        errors.extend(
+            duplicate_implementation_type_errors(
+                [path for path in candidates if path.suffix == ".cpp"],
+                implementations,
+                parsed,
+            )
         )
-    )
 
     report = ([summary(comment_verdicts)] if comment_checks else []) + warnings + errors
     stream = sys.stderr if warnings or errors else sys.stdout

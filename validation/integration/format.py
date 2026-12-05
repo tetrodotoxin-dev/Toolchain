@@ -51,6 +51,11 @@ if __name__ == "__main__":
             ("class Value { friend auto inspect(const Value&) -> void; };", True),
             ("class Value {};", False),
             ('class Value { const char* label = "friend"; };', False),
+            (
+                'class Value { const char* label = R"tag(friend /* text */)tag"; };',
+                False,
+            ),
+            ("class Value { /* friend */ };", False),
             ("// friend describes access.\nclass Value {};", False),
             ("class Consumer;", True),
         ):

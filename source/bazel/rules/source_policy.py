@@ -101,6 +101,7 @@ OWNED_TYPE_DECLARATION = re.compile(
     r"\s*(?=[:{;])"
 )
 RAW_STRING = re.compile(r'(?:u8|u|U|L)?R"([^ ()\\\t\r\n]{0,16})\(')
+LEXICAL_BOUNDARY = re.compile(r"//|/\*|" + RAW_STRING.pattern + r"|[\"']")
 FORWARD_DECLARATION = re.compile(
     r"\b(?:class|struct|union)\s+[A-Za-z_][A-Za-z0-9_]*\s*;|"
     r"\benum(?:\s+(?:class|struct))?\s+[A-Za-z_][A-Za-z0-9_]*"
@@ -298,6 +299,11 @@ def lexical(source):
     comments = []
     index = 0
     while index < len(source):
+        boundary = LEXICAL_BOUNDARY.search(source, index)
+        if boundary is None:
+            break
+
+        index = boundary.start()
         if source.startswith("//", index):
             end = source.find("\n", index + 2)
             end = len(source) if end < 0 else end
