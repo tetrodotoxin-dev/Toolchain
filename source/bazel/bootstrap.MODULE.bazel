@@ -1,0 +1,9 @@
+bazel_dep(name = "tetro_toolchain", version = "@TOOLCHAIN_VERSION@")
+archive_override(
+    module_name = "tetro_toolchain",
+    sha256 = "@TOOLCHAIN_SHA256@",
+    urls = ["https://github.com/tetrodotoxin-dev/Toolchain/releases/download/v@TOOLCHAIN_VERSION@/toolchain-@TOOLCHAIN_VERSION@-source.tar.gz"],
+)
+
+packages = use_extension("@tetro_toolchain//source/bazel:packages.bzl", "packages")
+use_repo(packages, "packages")

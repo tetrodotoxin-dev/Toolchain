@@ -7,6 +7,15 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 
+SdkPackageInfo = provider(
+    "The portable package and component supplied by an imported SDK target.",
+    fields = {
+        "coordinate": "Host, owner and repository identifying this package.",
+        "component": "Published target selected by this dependency.",
+        "linkage": "Library linkage supplied by this SDK target.",
+    },
+)
+
 _SdkLibrariesInfo = provider(
     "Published payload identities and the selected shared library inputs.",
     fields = {
@@ -56,7 +65,7 @@ def _imports(platforms, kind):
         for platform, metadata in platforms.items()
     })
 
-def sdk_import(library, dependencies, implementation_dependencies, platforms, components):
+def sdk_import(library, dependencies, implementation_dependencies, platforms, components, coordinate = "", linkage = "shared"):
     """Declare the release binary and the header interfaces that consumers use.
 
     Each platform record retains the archive's metadata and resolved file paths.
@@ -64,12 +73,22 @@ def sdk_import(library, dependencies, implementation_dependencies, platforms, co
     """
     imported = _imports(platforms, "runtime") + _imports(platforms, "archives") + _imports(platforms, "system")
     cc_library(
-        name = "headers",
+        name = "_sdk_headers",
         hdrs = native.glob(["headers/include/**/*.h", "headers/include/**/*.hpp"], allow_empty = True),
         defines = _field(platforms, "defines"),
         implementation_deps = implementation_dependencies,
         strip_include_prefix = "headers/include",
         deps = dependencies,
+        visibility = ["//visibility:private"],
+    )
+
+    sdk_library(
+        name = "headers",
+        actual = ":_sdk_headers",
+        coordinate = coordinate,
+        component = "headers",
+        linkage = linkage,
+        deps = dependencies + implementation_dependencies,
     )
 
     cc_import(
@@ -88,6 +107,9 @@ def sdk_import(library, dependencies, implementation_dependencies, platforms, co
         actual = ":_sdk_library",
         digests = _field(platforms, "sha256"),
         deps = dependencies + implementation_dependencies,
+        coordinate = coordinate,
+        component = library,
+        linkage = linkage,
     )
 
     native.filegroup(name = "build", srcs = _field(platforms, "binaries"))
@@ -102,14 +124,17 @@ def sdk_import(library, dependencies, implementation_dependencies, platforms, co
             defines = select(component["defines"]),
             implementation_deps = [library],
             strip_include_prefix = "headers/include",
-            deps = component["dependencies"],
+            deps = component["dependencies"] + select(component["external_dependencies"]),
             visibility = ["//visibility:private"],
         )
 
         sdk_library(
             name = name,
             actual = ":_sdk_component_" + name,
-            deps = [library] + component["dependencies"],
+            deps = [library] + component["dependencies"] + select(component["external_dependencies"]),
+            coordinate = coordinate,
+            component = name,
+            linkage = linkage,
         )
 
 def _binary(library):
@@ -217,7 +242,7 @@ def _library_impl(ctx):
             ),
         )
 
-    return [
+    result = [
         ctx.attr.actual[DefaultInfo],
         CcInfo(
             compilation_context = actual.compilation_context,
@@ -227,6 +252,14 @@ def _library_impl(ctx):
         ),
         _SdkLibrariesInfo(digests = digests, runtime = selected),
     ]
+    if ctx.attr.coordinate:
+        result.append(SdkPackageInfo(
+            coordinate = ctx.attr.coordinate,
+            component = ctx.attr.component,
+            linkage = ctx.attr.linkage,
+        ))
+
+    return result
 
 sdk_library = rule(
     implementation = _library_impl,
@@ -235,5 +268,8 @@ sdk_library = rule(
         "actual": attr.label(mandatory = True, providers = [CcInfo]),
         "deps": attr.label_list(),
         "digests": attr.label_keyed_string_dict(allow_files = True),
+        "coordinate": attr.string(),
+        "component": attr.string(),
+        "linkage": attr.string(),
     },
 )

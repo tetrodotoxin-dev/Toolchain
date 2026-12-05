@@ -14,6 +14,7 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_static_library.bzl", "cc_static_library")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("@tetro_project//:project.bzl", "NAME")
 load(":package.bzl", "package")
 load(":rules/format.bzl", "format")
 load(":rules/library.bzl", "WINDOWS", "shared_library", "static_library")
@@ -28,7 +29,7 @@ def _root():
         fail("project declarations belong in the repository root BUILD file")
 
 def _files(name, extensions):
-    root = "source/" + native.module_name() + "/" + name + "/"
+    root = "source/" + NAME + "/" + name + "/"
     return native.glob(
         [root + "**/*." + extension for extension in extensions],
         allow_empty = True,
@@ -63,13 +64,14 @@ def component(
 
     sources = _files(name, _SOURCES)
     headers = _files(name, _HEADERS)
-    export = native.module_name().upper().replace("-", "_").replace(".", "_") + "_EXPORT=1"
+    export = NAME.upper().replace("-", "_").replace(".", "_") + "_EXPORT=1"
     common = dict(kwargs)
     common.setdefault("visibility", ["//visibility:public"])
     static_library(
         name = name,
         srcs = sources,
         hdrs = headers,
+        textual_hdrs = [],
         includes = ["source"],
         deps = deps,
         implementation_deps = implementation_deps,
@@ -85,6 +87,7 @@ def component(
         name = "_" + name + "_shared",
         srcs = sources,
         hdrs = headers,
+        textual_hdrs = [],
         includes = ["source"],
         deps = [_shared(dep) for dep in deps] + [Label("//source:headers")],
         implementation_deps = [_shared(dep) for dep in implementation_deps],
@@ -150,16 +153,16 @@ _component_interface = rule(
 def project(name = None, components = []):
     """Publish the component graph as static/shared SDKs and runnable validation.
 
-    Name defaults to the MODULE.bazel identity and must match it. Components
+    Name defaults to the TETRO.project identity and must match it. Components
     supply the source graph once; SDK metadata follows their actual dependency
     targets. The standard format, tests, benchmarks, Web runners, SDK release
     and setup commands are declared together from this root entry point.
     """
     _root()
 
-    name = name or native.module_name()
-    if name != native.module_name():
-        fail("project name must match MODULE.bazel")
+    name = name or NAME
+    if name != NAME:
+        fail("project name must match TETRO.project")
 
     cc_static_library(
         name = "_" + name + "_archive",

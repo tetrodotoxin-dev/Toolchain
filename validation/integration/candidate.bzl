@@ -3,6 +3,7 @@
 """Build a private current-worktree archive for external-consumer tests."""
 
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
+load("@tetro_project//:project.bzl", "NAME", "VERSION")
 
 def candidate_snapshot():
     """Declare the test-only Toolchain archive consumed by sdk.py."""
@@ -13,15 +14,16 @@ def candidate_snapshot():
             ".bazelrc",
             "LICENSE",
             "MODULE.bazel",
+            "TETRO.project",
             "defs.bzl",
             "//source:sources",
             "//validation/data:sdk/toolchain.build.tpl",
         ],
         extension = "tar.gz",
         mode = "0644",
-        package_file_name = native.module_name() +
+        package_file_name = NAME +
                             "-" +
-                            native.module_version() +
+                            VERSION +
                             "-source.tar.gz",
         remap_paths = {template: "BUILD"},
         strip_prefix = ".",

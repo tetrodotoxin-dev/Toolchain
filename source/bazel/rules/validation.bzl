@@ -9,6 +9,7 @@ their reports and filters are part of the developer interface.
 
 load("@host_tools//:settings.bzl", "HOST_SYSTEM")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@tetro_project//:project.bzl", "NAME")
 
 _SOURCE_EXTENSIONS = ["c", "cpp", "h", "hpp"]
 _WASM_RUNNER_PLATFORM = str(Label("//:wasm32_runner"))
@@ -169,7 +170,7 @@ def validation(
         fail("validation must be declared from the repository root BUILD file")
 
     if deps == None:
-        common = ["//:" + native.module_name()]
+        common = ["//:" + NAME]
         web_common = ["//:_validation_static"] if web_deps == None else web_deps
     else:
         common = deps

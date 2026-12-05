@@ -84,7 +84,7 @@ def format():
     comment review for editor save commands. SDK releases retain full review.
     Each explicit constructor carries its own comment naming the conversion
     boundary it protects. Runs generate the repository's include buckets from
-    MODULE.bazel. Source validation verifies that generated
+    TETRO.project. Source validation verifies that generated
     configuration together with namespace structure, complete declarations,
     state ownership, preprocessor boundaries, multiline brace boundaries and
     lexical paragraph order in the selected sources.

@@ -85,7 +85,7 @@ def setup(name = "setup"):
     //validation/integration:integration.
     Debug and Release profiles build all targets in the selected mode, then
     launch either executable under CodeLLDB.
-    Formatting tasks use //:format so MODULE.bazel supplies SDK include order.
+    Formatting tasks use //:format so TETRO.project supplies SDK include order.
     IntelliSense uses source/ for the project's public include paths and
     Bazel's generated include trees under .bin/out for dependencies. That root
     retains Debug and Release headers when a formatter command changes .bin/bin

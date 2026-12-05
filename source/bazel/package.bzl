@@ -4,6 +4,8 @@
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("@tetro_project//:project.bzl", "NAME", "VERSION")
+load(":release/library.bzl", "SdkPackageInfo")
 load(":rules/python.bzl", "python_command")
 load(":toolchains/platforms.bzl", "PLATFORMS")
 
@@ -109,6 +111,7 @@ _PublicHeadersInfo = provider(
         "dependencies": "Direct dependency labels of this interface.",
         "direct": "Header files declared directly by this target.",
         "entries": "Declared header files and their public include paths.",
+        "external_dependencies": "Portable SDK component references required by these headers.",
     },
 )
 
@@ -179,11 +182,27 @@ def _public_headers_impl(target, ctx):
             direct_dependencies_labels = actual[_PublicHeadersInfo].dependencies
 
     direct = depset(headers, transitive = direct_dependencies)
+    external = {}
+    for dependency in dependencies:
+        if SdkPackageInfo in dependency:
+            reference = dependency[SdkPackageInfo]
+            key = (reference.coordinate, reference.component, reference.linkage)
+            external[key] = {
+                "package": reference.coordinate,
+                "component": reference.component,
+                "linkage": reference.linkage,
+            }
+        elif _PublicHeadersInfo in dependency:
+            for reference in dependency[_PublicHeadersInfo].external_dependencies:
+                key = (reference["package"], reference["component"], reference["linkage"])
+                external[key] = reference
+
     return [
         _PublicHeadersInfo(
             direct = direct,
             direct_defines = direct_defines,
             dependencies = direct_dependencies_labels,
+            external_dependencies = [external[key] for key in sorted(external)],
             entries = depset(
                 transitive = [direct] +
                              [
@@ -357,7 +376,7 @@ def _toolchain_header_path(file):
 
     return file.short_path[start + len("source/"):]
 
-def _component_metadata(ctx, platform, project, headers, linkage):
+def _component_metadata(ctx, platform, project, headers, linkage, runtime):
     """Record each component's own declarations and public dependency edges.
 
     The imported sibling graph reconstructs the complete header interface. Its
@@ -397,6 +416,16 @@ def _component_metadata(ctx, platform, project, headers, linkage):
                 if dependency in names
             ]
 
+    # Header interfaces may be shared by two separately compiled runtimes.
+    # The selected runtime's dependency graph owns the SDK linkage, so project
+    # each component reference through that graph before publishing it.
+    external = {}
+    for reference in runtime[_PublicHeadersInfo].external_dependencies:
+        key = (reference["package"], reference["component"])
+        if key in external and external[key] != reference:
+            fail("Runtime has ambiguous SDK component linkage: " + str(key))
+        external[key] = reference
+
     components = {}
     for component, name in zip(selected_components, component_names):
         paths = {path: True for _, path in _direct_headers(component)}
@@ -423,6 +452,10 @@ def _component_metadata(ctx, platform, project, headers, linkage):
             "headers": sorted(paths),
             "defines": depset(defines).to_list(),
             "dependencies": component_dependencies[name],
+            "external_dependencies": [
+                external.get((reference["package"], reference["component"]), reference)
+                for reference in component[_PublicHeadersInfo].external_dependencies
+            ],
         }
 
     return components
@@ -504,7 +537,7 @@ def _package(ctx):
 
             # Each component records only its own declarations. Sibling edges
             # reconstruct the complete public interface in the imported SDK.
-            components = _component_metadata(ctx, platform, project, headers, linkage)
+            components = _component_metadata(ctx, platform, project, headers, linkage, target)
             metadata = ctx.actions.declare_file(archive + ".json")
             ctx.actions.write(
                 metadata,
@@ -523,6 +556,7 @@ def _package(ctx):
                         "archives": dependencies.archives,
                         "system": dependencies.system,
                         "components": components,
+                        "external_dependencies": target[_PublicHeadersInfo].external_dependencies,
                     },
                 ),
             )
@@ -610,7 +644,7 @@ def package(
 
     Args:
         name: SDK release command name, defaulting to sdk.
-        module: Published library identity, defaulting to the Bazel module name.
+        module: Published library identity, defaulting to the TETRO.project name.
         components: Declared component labels, or component names mapped to
             sibling dependencies for interfaces supplied by //source.
         static: Static runtime target. With neither variant supplied, the
@@ -624,7 +658,7 @@ def package(
             out of wildcard builds while permitting an explicit :sdk build.
         **kwargs: Additional release attributes such as selected platforms.
     """
-    module = module or native.module_name()
+    module = module or NAME
     linkage = linkage or ("shared" if shared and not static else "static")
     if linkage not in ["static", "shared"]:
         fail("package linkage must be static or shared")
@@ -648,7 +682,7 @@ def package(
     if runtime not in [":" + module, "//:" + module]:
         native.alias(name = module, actual = runtime, visibility = visibility, **common)
 
-    if static and module == native.module_name():
+    if static and module == NAME:
         # Web validation is a standalone Node program and folds the project's
         # static runtime even when ordinary source consumers select the shared
         # variant. Validation defaults to the repository's primary module.
@@ -719,12 +753,12 @@ def sdk(name = "sdk", archives = [], **kwargs):
         name = name,
         script = Label("//source/bazel:release/sdk.py"),
         arguments = [
-                        native.module_name(),
-                        native.module_version(),
+                        NAME,
+                        VERSION,
                         "$(execpath //:format)",
                     ] +
                     archives,
-        data = ["//:format"],
+        data = ["//:format", Label("//source/bazel:bootstrap.MODULE.bazel")],
         **kwargs
     )
 
@@ -765,7 +799,7 @@ def package_release(
         static: Optional static_library target. Supply at least one variant.
         shared: Optional shared_library target. Supply at least one variant.
         project: Published name and EXPORTED identifier before uppercasing,
-            defaulting to the module name. Match the library macros' project.
+            defaulting to the TETRO.project name. Match the library macros' project.
         platforms: Platform names to publish, defaulting to all SDK platforms.
         components: Header interface targets mapped to public SDK target names.
             Each component links the release binary and exposes the selected
@@ -810,9 +844,9 @@ def package_release(
         components = components.keys(),
         component_names = components.values(),
         component_dependencies = component_dependencies or {},
-        project = project or native.module_name(),
+        project = project or NAME,
         platforms = selected,
-        version = native.module_version(),
+        version = VERSION,
         license = "//:LICENSE",
         **kwargs
     )

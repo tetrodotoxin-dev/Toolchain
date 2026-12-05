@@ -149,7 +149,7 @@ def build(bazel, archive, root, number):
     workspace = root / "source"
     workspace.mkdir(parents=True)
 
-    version = archive.name.removeprefix("tetro_toolchain-").removesuffix(
+    version = archive.name.removeprefix("toolchain-").removesuffix(
         "-source.tar.gz"
     )
 
@@ -161,6 +161,7 @@ archive_override(module_name = "tetro_toolchain", urls = [{json.dumps(archive.as
 
     for name, content in {
         "MODULE.bazel": module,
+        "TETRO.project": json.dumps({"name": "repro", "version": "1.0.0", "dependencies": {}}),
         "BUILD": ROOT_BUILD,
         "LICENSE": "Reproducibility fixture\n",
         ".bazelrc": "build --compilation_mode=dbg\nbuild --spawn_strategy=local\n",

@@ -8,6 +8,7 @@ load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_cc//cc/common:cc_shared_library_info.bzl", "CcSharedLibraryInfo")
+load("@tetro_project//:project.bzl", "NAME")
 load(":toolchains/platforms.bzl", "PLATFORMS")
 
 LINUX = PLATFORMS["linux-x86_64-v3"].condition
@@ -35,8 +36,8 @@ def library(
 
     Args:
         name: Compiled target name, defaulting to module.
-        module: Library identity and header directory, defaulting to the Bazel
-            module name. Its uppercase spelling identifies EXPORTED(MODULE).
+        module: Library identity and header directory, defaulting to the
+            TETRO.project name. Its uppercase spelling identifies EXPORTED(MODULE).
         linkage: Either static or shared, defaulting to static.
         components: Component names mapped to their sibling component dependencies.
         component_deps: Component names mapped to external public dependencies.
@@ -47,7 +48,7 @@ def library(
         defines: Definitions shared by the library and component consumers.
         **kwargs: Additional attributes for the selected library variant.
     """
-    module = module or native.module_name()
+    module = module or NAME
     if linkage not in ["static", "shared"]:
         fail("library linkage must be static or shared")
 
@@ -115,13 +116,13 @@ def _project_name(project):
     """Turn a declared project name into its EXPORTED identifier.
 
     Args:
-        project: Explicit project name, or None for the calling Bazel module.
+        project: Explicit project name, or None for the TETRO.project identity.
 
     Returns:
         An uppercase identifier with dots and hyphens replaced by underscores.
     """
     value = (
-        (project or native.module_name()).upper().replace("-", "_").replace(".", "_")
+        (project or NAME).upper().replace("-", "_").replace(".", "_")
     )
 
     if (
@@ -156,7 +157,7 @@ def static_library(
         implementation_deps: Dependencies whose headers and definitions are
             available only to this library's sources. Link requirements reach
             consumers because a static archive leaves its references unresolved.
-        project: EXPORTED identifier, defaulting to the uppercase module name.
+        project: EXPORTED identifier, defaulting to the uppercase TETRO.project name.
         defines: Additional definitions shared with consumers.
         **kwargs: Additional cc_library attributes.
     """
@@ -248,7 +249,7 @@ def shared_library(
         header_deps: Optional public interface targets after implementation
             libraries have been absorbed into the shared object. Defaults to
             the complete declared header interface.
-        project: EXPORTED identifier, defaulting to the uppercase module name.
+        project: EXPORTED identifier, defaulting to the uppercase TETRO.project name.
         copts: Additional options for implementation compilation.
         defines: Additional definitions shared with consumers.
         local_defines: Additional definitions private to implementation sources.

@@ -7,9 +7,11 @@ directories in .bazelrc so nested commands select the same server.
 """
 
 import hashlib
+import json
 import os
 from pathlib import Path
 import subprocess
+import shutil
 import sys
 
 
@@ -67,6 +69,14 @@ def snapshot(root, project, version):
         commit + "\n", encoding="utf-8", newline="\n"
     )
 
+    shutil.copyfile(root / "TETRO.project", directory / "TETRO.project")
+    if project == "toolchain":
+        template = Path(__file__).resolve().parents[1] / "bootstrap.MODULE.bazel"
+        content = template.read_text(encoding="utf-8")
+        content = content.replace("@TOOLCHAIN_VERSION@", version)
+        content = content.replace("@TOOLCHAIN_SHA256@", digest)
+        (directory / "MODULE.bazel").write_text(content, encoding="utf-8", newline="\n")
+
     print("Snapshot: " + str(archive))
     print("Commit: " + commit)
     print("SHA-256: " + digest)
@@ -78,6 +88,11 @@ def main():
     execroot = os.environ.get("BUILD_EXECROOT")
     if not workspace or not execroot or len(sys.argv) < 4:
         print("SDK releases run through `bazel run :sdk`", file=sys.stderr)
+        return 1
+
+    descriptor = json.loads((Path(workspace) / "TETRO.project").read_text(encoding="utf-8"))
+    if (descriptor["name"], descriptor["version"]) != (sys.argv[1], sys.argv[2]):
+        print("Release identity disagrees with TETRO.project", file=sys.stderr)
         return 1
 
     command = [os.environ.get("BAZEL_REAL") or "bazel"]
@@ -130,7 +145,24 @@ def main():
         ):
             print("SDK bundles: " + str(Path(output) / package), flush=True)
 
-    return snapshot(Path(workspace).resolve(), sys.argv[1], sys.argv[2])
+    status = snapshot(Path(workspace).resolve(), sys.argv[1], sys.argv[2])
+    if status or len(sys.argv) == 4:
+        return status
+
+    expression = "set(" + " ".join(sys.argv[4:]) + ")"
+    files = subprocess.check_output(
+        [*command, "cquery", expression, "--output=files", *options],
+        cwd=workspace,
+        env=environment,
+        text=True,
+        encoding="utf-8",
+    )
+    release = Path(workspace) / ".bin/release"
+    for filename in files.splitlines():
+        source = Path(execroot) / filename
+        shutil.copyfile(source, release / source.name)
+
+    return 0
 
 
 if __name__ == "__main__":

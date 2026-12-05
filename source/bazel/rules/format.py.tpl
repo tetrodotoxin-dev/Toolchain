@@ -4,7 +4,7 @@
 """Apply Toolchain's pinned C and C++ format and source policy."""
 
 import argparse
-import ast
+import json
 from concurrent.futures import ProcessPoolExecutor
 import os
 from pathlib import Path
@@ -29,47 +29,10 @@ BUCKETS_BEGIN = "# SDK dependency include buckets begin."
 BUCKETS_END = "# SDK dependency include buckets end."
 
 
-def keyword(call, name):
-    for value in call.keywords:
-        if value.arg == name and isinstance(value.value, ast.Constant):
-            return value.value.value
-
-    return None
-
-
 def sdk_projects(root):
-    """Read SDK dependency order and local identity from MODULE.bazel."""
-    module = root / "MODULE.bazel"
-    tree = ast.parse(module.read_text(encoding="utf-8"), filename=str(module))
-    extension_names = set()
-    local = None
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-            if node.func.id == "module":
-                local = keyword(node, "name")
-
-        if not isinstance(node, ast.Assign) or len(node.targets) != 1:
-            continue
-
-        target = node.targets[0]
-        value = node.value
-        if (
-            isinstance(target, ast.Name)
-            and isinstance(value, ast.Call)
-            and isinstance(value.func, ast.Name)
-            and value.func.id == "use_extension"
-            and len(value.args) >= 2
-            and isinstance(value.args[0], ast.Constant)
-            and isinstance(value.args[1], ast.Constant)
-            and isinstance(value.args[0].value, str)
-            and isinstance(value.args[1].value, str)
-            and value.args[0].value.endswith(":sdk.bzl")
-            and value.args[1].value == "dependencies"
-        ):
-            extension_names.add(target.id)
-
-    if not isinstance(local, str) or not local:
-        raise ValueError("MODULE.bazel must declare module(name=...)")
+    """Read local identity and dependency include order from TETRO.project."""
+    descriptor = json.loads((root / "TETRO.project").read_text(encoding="utf-8"))
+    local = descriptor["name"]
 
     local = (
         "toolchain"
@@ -81,27 +44,12 @@ def sdk_projects(root):
     # dependent SDK. Its own repository reaches those headers through the local
     # bucket. Each release project then names its published include root.
     projects = [] if local == "toolchain" else ["toolchain"]
-    releases = []
-    for node in ast.walk(tree):
-        if (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "release"
-            and isinstance(node.func.value, ast.Name)
-            and node.func.value.id in extension_names
-        ):
-            releases.append(node)
-
-    for release in sorted(releases, key=lambda node: (node.lineno, node.col_offset)):
-        project = keyword(release, "project")
-        if not isinstance(project, str) or not project:
-            raise ValueError(
-                f"MODULE.bazel:{release.lineno}: SDK releases declare project identity"
-            )
-
-        project = project.lower().replace("-", "_").replace(".", "_")
-        if project != local and project not in projects:
-            projects.append(project)
+    for owners in descriptor["dependencies"].values():
+        for repositories in owners.values():
+            for project in repositories:
+                project = project.lower().replace("-", "_").replace(".", "_")
+                if project != local and project not in projects:
+                    projects.append(project)
 
     return local, projects
 

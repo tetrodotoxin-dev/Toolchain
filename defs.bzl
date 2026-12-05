@@ -2,6 +2,8 @@
 
 """Public build declarations for Toolchain consumers."""
 
+load("@rules_cc//cc:cc_binary.bzl", _cc_binary = "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", _cc_library = "cc_library")
 load(
     "//source/bazel:package.bzl",
     _archive = "package_release",
@@ -26,6 +28,8 @@ load("//source/bazel:rules/setup.bzl", _setup = "setup")
 load("//source/bazel:rules/validation.bzl", _validation = "validation")
 
 LINUX = _LINUX
+cc_binary = _cc_binary
+cc_library = _cc_library
 WEB = _WEB
 WINDOWS = _WINDOWS
 library = _library

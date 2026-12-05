@@ -65,7 +65,7 @@ if __name__ == "__main__":
                     "friend declarations are forbidden" in error for error in errors
                 ), errors
 
-        shutil.copyfile(fixtures / "module.tpl", root / "MODULE.bazel")
+        shutil.copyfile(fixtures / "project.tpl", root / "TETRO.project")
         for extension in ["cpp", "hpp"]:
             shutil.copyfile(
                 fixtures / ("before." + extension + ".tpl"),

@@ -5,6 +5,7 @@
 from contextlib import redirect_stderr, redirect_stdout
 import hashlib
 import io
+import json
 import os
 from pathlib import Path
 import runpy
@@ -16,7 +17,7 @@ import tempfile
 def run(snapshot, root, version, status=0):
     output = io.StringIO()
     with redirect_stdout(output), redirect_stderr(output):
-        result = snapshot(root, "tetro_toolchain", version)
+        result = snapshot(root, "toolchain", version)
 
     assert result == status, output.getvalue()
     return output.getvalue()
@@ -44,6 +45,7 @@ if __name__ == "__main__":
 
         (root / ".gitignore").write_text(".bin/\nignored.txt\n")
         (root / "source").mkdir()
+        (root / "TETRO.project").write_text(json.dumps({"name": "toolchain", "version": version, "dependencies": {}}), encoding="utf-8")
 
         executable = root / "source/tool.sh"
         executable.write_text("#!/bin/sh\nexit 0\n")
@@ -81,8 +83,15 @@ if __name__ == "__main__":
         ).stdout.strip()
 
         first = run(snapshot, root, version)
-        archive = root / f".bin/release/tetro_toolchain-{version}-source.tar.gz"
+        archive = root / f".bin/release/toolchain-{version}-source.tar.gz"
         assert archive.exists(), first
+        generated = root / ".bin/release"
+        assert (generated / "TETRO.project").read_bytes() == (root / "TETRO.project").read_bytes()
+        bootstrap = (generated / "MODULE.bazel").read_text(encoding="utf-8")
+        assert hashlib.sha256(archive.read_bytes()).hexdigest() in bootstrap
+        assert '@TOOLCHAIN_' not in bootstrap
+        assert 'use_repo(packages, "packages")' in bootstrap
+        assert f"/toolchain-{version}-source.tar.gz" in bootstrap
 
         digest = hashlib.sha256(archive.read_bytes()).hexdigest()
         assert archive.with_name(archive.name + ".sha256").read_bytes() == (
@@ -98,6 +107,7 @@ if __name__ == "__main__":
             assert names == [
                 ".gitignore",
                 "README.md",
+                "TETRO.project",
                 "source",
                 "source/tool.sh",
             ], names

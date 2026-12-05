@@ -11,11 +11,30 @@ and release guarantees.
 
 ## Using Toolchain
 
-To use Toolchain, create a `MODULE.bazel` that pins the release you want. If you are
-unfamiliar with Bazel start with the `MODULE.bazel` from any Tetrodotoxin project as
-a working example. Toolchain provides all of it's own Skylark rules so you don't have 
-to learn the full Skylark language to manage a Toolchain project. You can view all of
-the required declarations in [`defs.bzl`](defs.bzl).
+Starting with 0.7.2, each project checks in a `TETRO.project` containing its name,
+release version and dependencies. Dependency versions are strings:
+
+```json
+{
+  "name": "example",
+  "version": "1.0.0",
+  "dependencies": {
+    "github.com": {
+      "tetrodotoxin-dev": {"perimortem": "0.6.0"}
+    }
+  }
+}
+```
+
+Copy the generated `MODULE.bazel` from the Toolchain release into the project
+root. That file contains the shared bootstrap and changes only when upgrading
+Toolchain. Toolchain automatically discovers and resolves any transitive
+dependencies and verifies downloaded SDKs automatically.
+Dependency descriptors contain versions without hand-maintained archive hashes.
+The current package resolver only supports GitHub releases.
+
+The root `BUILD` describes components and their build dependencies through
+[`defs.bzl`](defs.bzl). Project-specific Bazel declarations stay in that file.
 
 Toolchain supplies Linux, Windows and Web compiler environments and builds static
 or shared component SDKs from the same project model. Toolchain includes it's own
@@ -32,36 +51,36 @@ Toolchain exposes canonical Bazel rules for compiling libraries and packaging
 SDKs. Components drive those rules so source builds and binary SDKs expose the
 same public module graph.
 
-Components are used to divide a library's public headers into modules with 
-explicit dependencies. The core configuration is loaded from the projects `source/BUILD`
-file.
-
-Components are stored as a dependency map. This example creates a `core` module and
-a secondary `render` module that only has a local dependency on `core`:
+Components divide a library's public headers into modules with explicit
+dependencies. Declare them in the root `BUILD`. This example creates a `core`
+component and a `render` component that depends on it:
 
 ```starlark
-COMPONENTS = {
-    "core": [],
-    "render": ["core"],
-}
+load("@tetro_toolchain//:defs.bzl", "component", "project")
+
+component(name = "core")
+component(name = "render", deps = [":core"])
+project(components = [":core", ":render"])
 ```
 
-The `library()` rule compiles the implementation and creates a header interface
-for each component. The `package()` rule publishes the selected static or shared
-library and produces SDK archives from those interfaces. Both rules should take the
-same component map in almost all cases.
+The `project()` declaration combines the components into static and shared
+libraries, exposes their SDK interfaces and provides the standard validation,
+formatting, release and setup commands. The lower-level `library()` and
+`package()` declarations remain available for specialized library graphs.
 
-All code that is part of the SDK build, including private implementation details are
-stored under `source/<project>/<component>/`. 
+All code that is part of a component, including private implementation details,
+is stored under `source/<project>/<component>/`. Component sources and headers
+are discovered from that directory; file-list overrides are not supported.
 
-The SDK records that component graph alongside each platform library. Consumers
-use the [SDK module extension](source/bazel/sdk.bzl) to pin the header and
-platform archives, choose static or shared linkage and declare SDK dependencies.
-The extension exports component targets for use by other Toolchain projects directly.
-This allows targets to be more selective and minimize their export size but the main
-benefit is it limits the number of public headers that need to be forwarded.
-To include only the `render` component we defined above you can use `@project//:render`. 
-When importing you can use `sdks.component()` to declare the external dependencies each component requires.
+The SDK records component boundaries and external dependencies alongside each
+platform library. The [package resolver](source/bazel/packages.bzl) exposes
+shared components as `@packages//<project>:<component>` and static components as
+`@packages//<project>/static:<component>`. For example, a consumer can depend on
+`@packages//perimortem:core` or `@packages//perimortem/static:core` in its `BUILD`.
+Published component dependencies are restored from SDK metadata.
+
+The [explicit SDK extension](source/bazel/sdk.bzl) remains available for
+consumers that supply their own archive pins and repository mappings.
 
 ## Testing
 
@@ -126,6 +145,11 @@ The command formats sources, runs optimized host tests, builds all configured
 SDK archives and creates the source snapshot last. Each failure stops the
 release. Release settings are selected automatically.
 
+Release outputs are collected under `.bin/release`, including `TETRO.project`,
+the SDK archives and their generated checksums. Publish the descriptor and
+checksum file alongside the archives so dependent projects can resolve them
+by version.
+
 The final snapshot requires a clean Git worktree. Review and commit any
 formatting changes before rerunning the command.
 
@@ -146,6 +170,11 @@ Toolchain only ships a snapshot since Bazel consumes its Starlark and compiler d
 as source. Toolchain provides extra integration tests for validating the toolchain itself by
 preforming a mock SDK release.
 
+The project and release-artifact name is `toolchain`, matching the GitHub
+repository. Bazel's module identifier remains `tetro_toolchain`. A Toolchain
+release includes `toolchain-<version>-source.tar.gz` and a generated consumer
+`MODULE.bazel` with that archive's version and checksum already filled in.
+
 It can be run with a single command as well. Toolchain still requires `:sdk`
 for formatting and producing it's source snapshot:
 
@@ -161,7 +190,7 @@ must provide an accessable method for humans to develop directly. By default Tet
 provides a VS Code workflow since it streamlines cross platform development.
 
 
-For a full VS Code setup, run `bazel run :vscode` to generate a
+For a full VS Code setup, run `bazel run :setup` to generate a
 Toolchain compatible folder environment. It's optional but greatly
 reduces editor integration setup.
 

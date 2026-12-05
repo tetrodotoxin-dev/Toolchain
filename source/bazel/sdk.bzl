@@ -34,19 +34,20 @@ load(":toolchains/platforms.bzl", "PLATFORMS")
 
 _PLATFORMS = {name: str(target.condition) for name, target in PLATFORMS.items()}
 
-def _provided(ctx, platform):
+def _provided(ctx, platform, dependencies = []):
     """Collect binaries and static link requirements from declared SDKs.
 
     Args:
         ctx: Repository context with the explicitly declared dependency labels.
         platform: Archive platform whose dependency metadata is being compared.
+        dependencies: Public package references recorded by the selected SDK.
 
     Returns:
         File digests and static archive requirements.
     """
     provided = {}
     archives = {}
-    for dependency in ctx.attr.deps + ctx.attr.implementation_deps:
+    for dependency in ctx.attr.deps + ctx.attr.implementation_deps + dependencies:
         label = Label(dependency)
         manifest = ctx.path(label.same_package_label(platform + "/sdk.json"))
         if manifest.exists:
@@ -169,6 +170,18 @@ def _archives(metadata, platform, provided):
 
     return result
 
+def _references(ctx, references):
+    repositories = {identity: label for label, identity in ctx.attr.repositories.items()}
+    result = []
+    for reference in references:
+        identity = reference["package"] + "|" + reference["linkage"]
+        if identity not in repositories:
+            fail("SDK references an undeclared package variant: " + identity)
+
+        result.append(str(repositories[identity].same_package_label(reference["component"])))
+
+    return result
+
 def _platform(ctx, platform):
     """Validate one archive and retain its metadata as one platform record.
 
@@ -195,7 +208,8 @@ def _platform(ctx, platform):
     if not ctx.path(binary).exists or (interface and not ctx.path(interface).exists):
         fail("SDK archive is missing its declared linker output for " + platform)
 
-    provided = _provided(ctx, platform)
+    external = _references(ctx, metadata.get("external_dependencies", []))
+    provided = _provided(ctx, platform, external)
     runtime = _runtime(metadata, platform, provided.files)
     archives = _archives(metadata, platform, provided)
     system = []
@@ -265,13 +279,15 @@ def _platform(ctx, platform):
         "binaries": binaries,
         "components": metadata["components"],
         "sha256": {platform + "/" + path: digest for path, digest in metadata["sha256"].items()},
+        "external_dependencies": external,
     }
 
 def _components(ctx, platforms):
     """Preserve header scope and sibling edges across every platform variant.
 
-    Consumer-owned external labels join the recorded sibling dependencies only
-    after the complete component inventory has been validated.
+    Portable package references resolve through the declared dependency graph.
+    Explicit component tags join those references and sibling edges after the
+    complete component inventory has been validated.
     """
     reserved = [ctx.attr.library, "headers", "build"]
     private_prefixes = ["runtime_", "archive_", "system_", "_sdk_"]
@@ -290,6 +306,7 @@ def _components(ctx, platforms):
                     "headers": {},
                     "defines": {},
                     "sibling_dependencies": siblings,
+                    "external_dependencies": {},
                 }
             elif components[name]["sibling_dependencies"] != siblings:
                 fail("SDK platforms disagree on dependencies for component " + name)
@@ -300,6 +317,9 @@ def _components(ctx, platforms):
             ]
 
             components[name]["defines"][condition] = component["defines"]
+            components[name]["external_dependencies"][condition] = _references(
+                ctx, component.get("external_dependencies", []),
+            )
 
     unknown = [name for name in ctx.attr.component_deps if name not in components]
     if unknown:
@@ -344,7 +364,7 @@ def _sdk(ctx):
 
     for output, archive in selected.items():
         ctx.download_and_extract(
-            url = "https://github.com/tetrodotoxin-dev/" +
+            url = ctx.attr.urls.get(archive, "https://github.com/tetrodotoxin-dev/" +
                   ctx.attr.project +
                   "/releases/download/v" +
                   ctx.attr.version +
@@ -354,7 +374,7 @@ def _sdk(ctx):
                   ctx.attr.version +
                   "-" +
                   archive +
-                  ".zip",
+                  ".zip"),
             sha256 = ctx.attr.archives[archive],
             output = output,
         )
@@ -377,26 +397,32 @@ def _sdk(ctx):
     }
 
     components = _components(ctx, platforms)
+    ctx.file("targets.json", json.encode([ctx.attr.library, "headers", "build"] + sorted(components)))
     ctx.template(
         "BUILD.bazel",
         ctx.attr._template,
         substitutions = {
-            "{dependencies}": repr(ctx.attr.deps),
+            "{dependencies}": repr(ctx.attr.deps) + " + select(" + repr({condition: metadata["external_dependencies"] for condition, metadata in platforms.items()}) + ")",
             "{implementation_dependencies}": repr(ctx.attr.implementation_deps),
             "{library}": repr(ctx.attr.library),
             "{platforms}": repr(platforms),
             "{components}": repr(components),
+            "{coordinate}": repr(ctx.attr.coordinate),
+            "{linkage}": repr(ctx.attr.linkage),
         },
         executable = False,
     )
 
-_sdk_repository = repository_rule(
+sdk_repository = repository_rule(
     implementation = _sdk,
     attrs = {
         "library": attr.string(mandatory = True),
         "project": attr.string(mandatory = True),
         "version": attr.string(mandatory = True),
         "archives": attr.string_dict(mandatory = True),
+        "urls": attr.string_dict(),
+        "coordinate": attr.string(),
+        "repositories": attr.label_keyed_string_dict(),
         "deps": attr.string_list(),
         "component_deps": attr.string_list_dict(),
         "implementation_deps": attr.string_list(),
@@ -454,7 +480,7 @@ def _dependencies(ctx):
                 if owner == release.name
             }
 
-            _sdk_repository(
+            sdk_repository(
                 name = release.name,
                 library = library,
                 project = release.project,

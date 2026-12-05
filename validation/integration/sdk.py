@@ -526,6 +526,14 @@ def verify_release(command, workspace, version):
 
     snapshot = workspace / (".bin/release/consumer-" + version + "-source.tar.gz")
     assert snapshot.exists()
+    release_directory = workspace / ".bin/release"
+    assert (release_directory / "TETRO.project").read_bytes() == (workspace / "TETRO.project").read_bytes()
+    for project in ["consumer", "auxiliary_cpu", "auxiliary_accelerator"]:
+        checksum_file = workspace / (".bin/bin/" + project + "-" + version + "-sha256.txt")
+        assert (release_directory / checksum_file.name).read_bytes() == checksum_file.read_bytes()
+        for line in checksum_file.read_text(encoding="utf-8").splitlines():
+            digest, filename = line.split()
+            assert checksum(release_directory / filename) == digest
 
     commit = subprocess.check_output(
         ["git", "rev-parse", "HEAD"], cwd=workspace, text=True
@@ -831,7 +839,7 @@ def verify_invalid_consumers(command, workspace, families):
 
 def read_source_release(toolchain):
     """Read and validate the source release that supplies this consumer's rules."""
-    version = toolchain.name.removeprefix("tetro_toolchain-").removesuffix(
+    version = toolchain.name.removeprefix("toolchain-").removesuffix(
         "-source.tar.gz"
     )
 
@@ -981,6 +989,10 @@ def verify(toolchain, matching, mixed, host, objdump, case):
 
         module = substitute((sources / "module.tpl").read_text(), values)
         (workspace / "MODULE.bazel").write_text(module, encoding="utf-8", newline="\n")
+        (workspace / "TETRO.project").write_text(
+            json.dumps({"name": "consumer", "version": version, "dependencies": {}}),
+            encoding="utf-8",
+        )
         write_consumer_sources(workspace, sources, repository)
         initialize_consumer(bootstrap, workspace, configuration)
 

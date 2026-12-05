@@ -13,6 +13,7 @@ exports_files(
             "**/*.tpl",
         ],
     ) + [
+        "bootstrap.MODULE.bazel",
         "rules/.clang-format",
     ],
 )
@@ -30,6 +31,7 @@ filegroup(
         ],
     ) + [
         "BUILD",
+        "bootstrap.MODULE.bazel",
         "rules/.clang-format",
     ],
 )

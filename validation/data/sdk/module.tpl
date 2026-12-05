@@ -7,7 +7,7 @@ bazel_dep(name = "rules_cc", version = "0.2.17")
 archive_override(
     module_name = "tetro_toolchain",
     sha256 = "{toolchain_sha256}",
-    urls = ["https://github.com/tetrodotoxin-dev/Toolchain/releases/download/v{version}/tetro_toolchain-{version}-source.tar.gz"],
+    urls = ["https://github.com/tetrodotoxin-dev/Toolchain/releases/download/v{version}/toolchain-{version}-source.tar.gz"],
 )
 
 sdks = use_extension("@tetro_toolchain//source/bazel:sdk.bzl", "dependencies")

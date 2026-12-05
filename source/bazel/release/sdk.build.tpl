@@ -10,4 +10,6 @@ sdk_import(
     implementation_dependencies = {implementation_dependencies},
     platforms = {platforms},
     components = {components},
+    coordinate = {coordinate},
+    linkage = {linkage},
 )

@@ -3,17 +3,24 @@
 """Observe fixed project source paths through an independent Bazel consumer."""
 
 import hashlib
+import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import tarfile
 
 
 def verify(toolchain):
-    version = toolchain.name.removeprefix("tetro_toolchain-").removesuffix(
+    version = toolchain.name.removeprefix("toolchain-").removesuffix(
         "-source.tar.gz"
     )
     digest = hashlib.sha256(toolchain.read_bytes()).hexdigest()
+    with tarfile.open(toolchain, "r:gz") as archive:
+        bootstrap = archive.extractfile("source/bazel/bootstrap.MODULE.bazel").read().decode()
+    bootstrap = bootstrap.replace("@TOOLCHAIN_VERSION@", version).replace("@TOOLCHAIN_SHA256@", digest)
+    remote = f"https://github.com/tetrodotoxin-dev/Toolchain/releases/download/v{version}/toolchain-{version}-source.tar.gz"
+    bootstrap = bootstrap.replace(remote, toolchain.as_uri())
     declarations = (
         'load("@tetro_toolchain//:defs.bzl", '
         '"binary", "component", "project")\n'
@@ -37,13 +44,10 @@ def verify(toolchain):
         root = Path(temporary)
         workspace = root / "consumer"
         workspace.mkdir()
-        (workspace / "MODULE.bazel").write_text(
-            'module(name = "layout", version = "1.0")\n'
-            f'bazel_dep(name = "tetro_toolchain", version = "{version}")\n'
-            'archive_override(module_name = "tetro_toolchain", '
-            f'urls = ["{toolchain.as_uri()}"], sha256 = "{digest}")\n',
+        (workspace / "MODULE.bazel").write_text(bootstrap, encoding="utf-8", newline="\n")
+        (workspace / "TETRO.project").write_text(
+            json.dumps({"name": "layout", "version": "1.0", "dependencies": {}}),
             encoding="utf-8",
-            newline="\n",
         )
         for name in inputs:
             path = workspace / name
@@ -96,6 +100,7 @@ def verify(toolchain):
             for declaration, attribute in [
                 ('component(name = "escape", srcs = ["outside.cpp"])', "srcs"),
                 ('component(name = "escape", hdrs = ["outside.hpp"])', "hdrs"),
+                ('component(name = "escape", textual_hdrs = ["outside.hpp"])', "textual_hdrs"),
                 ('binary(name = "escape", srcs = ["outside.cpp"])', "srcs"),
             ]:
                 build.write_text(

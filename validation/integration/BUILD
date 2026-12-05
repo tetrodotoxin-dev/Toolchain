@@ -45,6 +45,14 @@ PROJECT = check(
     tags = ["manual"],
 )
 
+PACKAGES = check(
+    name = "packages",
+    srcs = ["packages.py"],
+    args = [".bin/bin/$(rootpath //:_candidate_snapshot)"],
+    data = ["//:_candidate_snapshot"],
+    tags = ["manual"],
+)
+
 LIFETIME = [
     "lifetime",
     "lifetime_standard_first",
@@ -276,6 +284,7 @@ runner(
         FORMAT,
         HARNESS,
         PROJECT,
+        PACKAGES,
         REPRODUCIBILITY,
         SNAPSHOT,
         WEB,
