@@ -1,0 +1,31 @@
+{
+  "llvm": {
+    "version": "22.1.8",
+    "revision": 1,
+    "resource": "22",
+    "release": "llvm-22.1.8-2",
+    "archives": {
+      "windows": {"platform": "windows-amd64", "sha256": "5db93697f379d76fa8c97e17a9359f4e7458f0a15d8d03a7e2254a14d660a250"},
+      "linux": {"platform": "linux-amd64-musl", "sha256": "7e40cc03fec925670e478abf1bf432918e7c8ef745941dbb23abbd860386f265"}
+    }
+  },
+  "windows": {"version": "10.0.26100.7705-msvc14.44", "revision": 1},
+  "linux": {"version": "ubuntu22.04-20260925", "revision": 1, "snapshot": "20260925T000000Z"},
+  "web": {
+    "version": "c387d7a7e9537d0041d2c3ae71b7538cc978104e",
+    "revision": 1,
+    "resource": "22",
+    "archives": {
+      "linux": {"platform": "linux", "extension": "tar.xz", "sha256": "a06e7ddda0c168f7ad52e6e0509c98db3545dcb254d3b9052e9e6b8423eaee7d"},
+      "windows": {"platform": "win", "extension": "zip", "sha256": "388e9fab2bc9f94e85b1541e6ae0f1d9a5b9dfa9d756d89a0a3fc7acc052fbd5"}
+    }
+  },
+  "node": {
+    "version": "22.16.0",
+    "revision": 1,
+    "archives": {
+      "linux": {"platform": "linux-x64", "extension": "tar.xz", "sha256": "f4cb75bb036f0d0eddf6b79d9596df1aaab9ddccd6a20bf489be5abe9467e84e"},
+      "windows": {"platform": "win-x64", "extension": "zip", "sha256": "21c2d9735c80b8f86dab19305aa6a9f6f59bbc808f68de3eef09d5832e3bfbbd"}
+    }
+  }
+}

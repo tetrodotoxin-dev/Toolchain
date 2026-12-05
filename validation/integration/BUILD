@@ -50,6 +50,17 @@ LLVM = check(
     tags = ["manual"],
 )
 
+INSTALLATION = check(
+    name = "installation",
+    srcs = ["installation.py"],
+    data = [
+        "//source:sdk/acquire.py",
+        "//source:sdk/installation.py",
+        "//source:sdk/llvm.py",
+        "//source:sdk/normalize.py",
+    ],
+)
+
 PROJECT = check(
     name = "project",
     srcs = ["project.py"],
@@ -296,6 +307,7 @@ runner(
         COMMENT_QUALITY,
         COMPILE_ALLOCATION,
         LLVM,
+        INSTALLATION,
         FORMAT,
         HARNESS,
         PROJECT,
