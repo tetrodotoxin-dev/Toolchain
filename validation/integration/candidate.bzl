@@ -11,6 +11,7 @@ def candidate_snapshot():
     pkg_tar(
         name = "_candidate_snapshot",
         srcs = [
+            ".bazelignore",
             ".bazelrc",
             "LICENSE",
             "MODULE.bazel",

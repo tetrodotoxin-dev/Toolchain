@@ -68,7 +68,15 @@ def _host(ctx):
     if resource.return_code:
         fail(resource.stderr)
 
-    values["RESOURCE_INCLUDE"] = resource.stdout.strip().replace("\\", "/") + "/include"
+    # Clang resolves compiler links when reporting its resource directory.
+    # Bazel can relocate that cache, so retain its version through our LLVM view.
+    version = ctx.path(resource.stdout.strip()).basename
+    include = ctx.path("llvm/lib/clang/" + version + "/include")
+    for header in ["stddef.h", "immintrin.h"]:
+        if not include.get_child(header).exists:
+            fail("LLVM installation is missing builtin header " + str(include.get_child(header)))
+
+    values["RESOURCE_INCLUDE"] = str(include).replace("\\", "/")
 
     python = ctx.path(Label("@host_python//:BUILD.bazel")).dirname.get_child(
         "python" + suffix,

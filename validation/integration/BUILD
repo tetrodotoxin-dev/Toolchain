@@ -37,6 +37,19 @@ COMPILE_ALLOCATION = check(
     args = [CXX],
 )
 
+LLVM = check(
+    name = "llvm",
+    srcs = ["llvm.py"],
+    args = [CXX],
+    data = [
+        "//source/bazel:toolchains/host/distribution.bzl",
+        "//source/bazel:toolchains/host/repository.bzl",
+        "//source/bazel:toolchains/host/settings.bzl.tpl",
+        "//source/bazel:toolchains/host/tools.build",
+    ],
+    tags = ["manual"],
+)
+
 PROJECT = check(
     name = "project",
     srcs = ["project.py"],
@@ -281,6 +294,7 @@ runner(
     checks = [
         COMMENT_QUALITY,
         COMPILE_ALLOCATION,
+        LLVM,
         FORMAT,
         HARNESS,
         PROJECT,
