@@ -22,6 +22,107 @@ def run(formatter, path, *options, expected=0):
 def main(formatter):
     with tempfile.TemporaryDirectory(prefix="tetro-native-format-") as temporary:
         root = Path(temporary)
+
+        paragraphs = root / "paragraphs.cpp"
+        paragraphs.write_text(
+            "auto input_size() -> int; auto allocate(int) -> int;\n"
+            "auto read(int) -> void; auto record(int) -> void;\n"
+            "auto process(int) -> void; bool ready;\n"
+            "auto my_func() -> void {\n"
+            "  auto size = input_size();\n"
+            "  auto buffer = allocate(size);\n"
+            "  read(buffer);\n"
+            "  record(size);\n"
+            "  if (ready) {\n"
+            "    process(buffer);\n"
+            "  }\n"
+            "  if (!ready) {\n"
+            "    process(buffer);\n"
+            "    auto buffer = allocate(size);\n"
+            "  }\n"
+            "  auto other_size = input_size();\n"
+            "  // A comment!\n"
+            "  // The comment continues.\n"
+            "  auto other_buffer = allocate(other_size);\n"
+            "  if (true) {\n"
+            "    process(other_buffer);\n"
+            "    return;\n"
+            "  }\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        run(formatter, paragraphs)
+        expanded = paragraphs.read_text(encoding="utf-8")
+        expected_body = (
+            "auto my_func() -> void {\n"
+            "  auto size = input_size();\n"
+            "  auto buffer = allocate(size);\n"
+            "  read(buffer);\n"
+            "  record(size);\n"
+            "  if (ready) {\n"
+            "    process(buffer);\n"
+            "  }\n\n"
+            "  if (!ready) {\n"
+            "    process(buffer);\n\n"
+            "    auto buffer = allocate(size);\n"
+            "  }\n\n"
+            "  auto other_size = input_size();\n\n"
+            "  // A comment!\n"
+            "  // The comment continues.\n"
+            "  auto other_buffer = allocate(other_size);\n"
+            "  if (true) {\n"
+            "    process(other_buffer);\n"
+            "    return;\n"
+            "  }\n"
+            "}\n"
+        )
+        assert expected_body in expanded, expanded
+        run(formatter, paragraphs, "--check")
+
+        constructor = root / "constructor.cpp"
+        constructor.write_text(
+            "struct Value { struct { int count; } data; "
+            "Value() : data{1} {} "
+            "Value(int count) : data{count} { data.count += 1; } };\n",
+            encoding="utf-8",
+        )
+        run(formatter, constructor)
+        expanded = constructor.read_text(encoding="utf-8")
+        assert "} data;" in expanded, expanded
+        assert "data{1} {}" in expanded, expanded
+        assert "data{count} {" in expanded, expanded
+        run(formatter, constructor, "--check")
+
+        continuations = root / "continuations.cpp"
+        continuations.write_text(
+            "void action();\n"
+            "#define KEEP() do { action(); } while (false)\n"
+            "void use(bool ready) {\n"
+            "  if (ready) { action(); } else { action(); } // Keep this here.\n"
+            "  action();\n"
+            "  do { action(); } while (ready);\n"
+            "  action();\n"
+            "  try { action(); } catch (...) { action(); }\n"
+            "  action();\n"
+            "  const auto callback = [] { action(); };\n"
+            "  callback();\n"
+            "  // One comment.\n"
+            "  // Another line.\n"
+            "  action(); // Attached to the call.\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        run(formatter, continuations)
+        expanded = continuations.read_text(encoding="utf-8")
+        assert "} else {" in expanded, expanded
+        assert "} while (ready);\n\n  action();" in expanded, expanded
+        assert "} catch (...) {" in expanded, expanded
+        assert "} // Keep this here." in expanded or "}  // Keep this here." in expanded, expanded
+        assert "};\n\n  callback();" in expanded, expanded
+        assert "callback();\n\n  // One comment.\n  // Another line.\n  action();" in expanded, expanded
+        assert "#define KEEP()" in expanded, expanded
+        run(formatter, continuations, "--check")
+
         source = root / "alias.cpp"
         source.write_text(
             "namespace Module { struct Value {}; }\n"
@@ -105,8 +206,11 @@ def main(formatter):
             "invoke(named); invoke([] { return true; }); }\n",
             encoding="utf-8",
         )
-        diagnostic = run(formatter, callback, "--dry-run", expected=1)
-        assert diagnostic.count("assign lambda callbacks") == 1, diagnostic
+        run(formatter, callback)
+        expanded = callback.read_text(encoding="utf-8")
+        assert "auto callback = []" in expanded, expanded
+        assert "invoke(callback);" in expanded, expanded
+        run(formatter, callback, "--check")
 
         nested = root / "nested_callbacks.cpp"
         nested.write_text(
@@ -118,16 +222,62 @@ def main(formatter):
             "named(); }\n",
             encoding="utf-8",
         )
-        diagnostic = run(formatter, nested, "--dry-run", expected=1)
-        assert diagnostic.count("assign lambda callbacks") == 2, diagnostic
+        run(formatter, nested)
+        expanded = nested.read_text(encoding="utf-8")
+        assert expanded.count("auto callback = []") == 2, expanded
+        run(formatter, nested, "--check")
 
         returned = root / "returned_callback.cpp"
         returned.write_text(
             "auto callback() { return [] { return true; }; }\n",
             encoding="utf-8",
         )
-        diagnostic = run(formatter, returned, "--dry-run", expected=1)
-        assert diagnostic.count("assign lambda callbacks") == 1, diagnostic
+        run(formatter, returned)
+        expanded = returned.read_text(encoding="utf-8")
+        assert "auto callback = []" in expanded, expanded
+        assert "return callback;" in expanded, expanded
+        run(formatter, returned, "--check")
+
+        parameter = root / "parameter_callback.cpp"
+        parameter.write_text(
+            "void visit(bool (*visitor)());\n"
+            "void use() { visit([] { return true; }); }\n",
+            encoding="utf-8",
+        )
+        run(formatter, parameter)
+        expanded = parameter.read_text(encoding="utf-8")
+        assert "auto visitor = []" in expanded, expanded
+        assert "visit(visitor);" in expanded, expanded
+        run(formatter, parameter, "--check")
+
+        fallback = root / "fallback_callback.cpp"
+        fallback.write_text(
+            "void visit(bool (*)());\n"
+            "void use() { int callback = 0; (void)callback; "
+            "visit([] { return true; }); }\n",
+            encoding="utf-8",
+        )
+        run(formatter, fallback)
+        expanded = fallback.read_text(encoding="utf-8")
+        assert "int callback = 0;" in expanded, expanded
+        assert "auto callback = []" in expanded, expanded
+        assert "visit(callback);" in expanded, expanded
+
+        moved = root / "moved_callbacks.cpp"
+        moved.write_text(
+            "template<class F> void invoke(F callback) { callback(); }\n"
+            "void both(bool (*first)(), bool (*second)());\n"
+            "void use() { invoke([] { invoke([] { return true; }); }); "
+            "both([] { return true; }, [] { return false; }); }\n",
+            encoding="utf-8",
+        )
+        run(formatter, moved)
+        expanded = moved.read_text(encoding="utf-8")
+        assert expanded.count("auto callback = []") == 2, expanded
+        assert "auto first = []" in expanded, expanded
+        assert "auto second = []" in expanded, expanded
+        assert "both(first, second);" in expanded, expanded
+        run(formatter, moved, "--check")
 
         writable = root / "writable.cpp"
         original = (
@@ -276,6 +426,42 @@ def main(formatter):
         assert "uint16_t value = 1;" in unavailable.read_text(
             encoding="utf-8"
         )
+
+        forbidden = root / "forbidden.cpp"
+        forbidden.write_text(
+            "using WCHAR = wchar_t;\n"
+            "void use() { WCHAR alias = 0; wchar_t direct = 0; "
+            "(void)alias; (void)direct; __builtin_unreachable(); }\n",
+            encoding="utf-8",
+        )
+        diagnostic = run(formatter, forbidden, "--dry-run", expected=1)
+        assert diagnostic.count("wchar_t and its aliases") == 3, diagnostic
+        assert diagnostic.count("__builtin_unreachable is forbidden") == 1, diagnostic
+
+        platform = root / "platform.hpp"
+        platform.write_text(
+            "using WCHAR = wchar_t;\n"
+            "#define STOP() __builtin_unreachable()\n",
+            encoding="utf-8",
+        )
+        boundary = root / "boundary.cpp"
+        boundary.write_text(
+            '#include "platform.hpp"\n'
+            "void use(WCHAR* name) { (void)name; STOP(); }\n",
+            encoding="utf-8",
+        )
+        diagnostic = run(formatter, boundary, "--dry-run", expected=1)
+        assert diagnostic.count("wchar_t and its aliases") == 1, diagnostic
+        assert diagnostic.count("__builtin_unreachable is forbidden") == 1, diagnostic
+
+        text = root / "text.cpp"
+        text.write_text(
+            "void use() { char text[] = \"wchar_t __builtin_unreachable()\"; "
+            "char16_t utf16[] = u\"text\"; (void)text; (void)utf16; }\n",
+            encoding="utf-8",
+        )
+        run(formatter, text)
+        run(formatter, text, "--check")
 
         pointer = root / "pointer.cpp"
         original = (

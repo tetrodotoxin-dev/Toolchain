@@ -5,6 +5,8 @@
 
 #include "toolchain/format_native/callbacks.hpp"
 #include "toolchain/format_native/conditions.hpp"
+#include "toolchain/format_native/forbidden.hpp"
+#include "toolchain/format_native/paragraphs.hpp"
 #include "toolchain/format_native/pch.hpp"
 #include "toolchain/format_native/types.hpp"
 
@@ -341,8 +343,8 @@ class ScalarInitializers
         continue;
       }
 
-      const std::size_t start = sources.getFileOffset(opening);
-      const std::size_t finish = sources.getFileOffset(closing);
+      const unsigned start = sources.getFileOffset(opening);
+      const unsigned finish = sources.getFileOffset(closing);
       clang::tooling::Replacements pending = replacements;
       llvm::Error first =
           pending.add(clang::tooling::Replacement(path, start, 1, "("));
@@ -419,10 +421,25 @@ class AnalysisConsumer : public clang::ASTConsumer {
             .bind("condition"),
         &conditions);
     finder.addMatcher(
+        clang::ast_matchers::compoundStmt(
+            clang::ast_matchers::isExpansionInMainFile())
+            .bind("paragraph"),
+        &paragraphs);
+    finder.addMatcher(
         clang::ast_matchers::lambdaExpr(
             clang::ast_matchers::isExpansionInMainFile())
             .bind("callback"),
         &callbacks);
+    finder.addMatcher(
+        clang::ast_matchers::typeLoc(
+            clang::ast_matchers::isExpansionInMainFile())
+            .bind("forbidden_type"),
+        &forbidden);
+    finder.addMatcher(
+        clang::ast_matchers::callExpr(
+            clang::ast_matchers::isExpansionInMainFile())
+            .bind("forbidden_call"),
+        &forbidden);
     finder.addMatcher(
         clang::ast_matchers::typeLoc(
             clang::ast_matchers::loc(clang::ast_matchers::typedefType()),
@@ -463,8 +480,10 @@ class AnalysisConsumer : public clang::ASTConsumer {
     aliases.collect(path, source, context, replacements, report);
     initializers.collect(path, context, replacements, report);
     conditions.collect(context, report);
-    callbacks.collect(context, report);
+    forbidden.collect(context, report);
     types.collect(path, source, context, replacements, report);
+    paragraphs.collect(path, source, context, replacements, report);
+    callbacks.collect(path, source, context, replacements, report);
 
     const std::size_t declarations = records.size();
     bool private_header = false;
@@ -496,7 +515,9 @@ class AnalysisConsumer : public clang::ASTConsumer {
   ScalarInitializers initializers;
   Conditions conditions;
   Callbacks callbacks;
+  Forbidden forbidden;
   Types types;
+  Paragraphs paragraphs;
   clang::tooling::Transformer friend_rule;
   clang::ast_matchers::MatchFinder finder;
   bool header;
@@ -551,16 +572,6 @@ auto Analysis::run(
   if (!output) {
     report.add(path, "rewrites failed: " + llvm::toString(output.takeError()));
     return false;
-  }
-
-  if (!replacements.empty()) {
-    const bool valid = clang::tooling::runToolOnCodeWithArgs(
-        std::make_unique<clang::SyntaxOnlyAction>(), *output,
-        compiler_arguments, path);
-    if (!valid) {
-      report.add(path, "rewritten C++ did not parse; original source retained");
-      return false;
-    }
   }
 
   rewritten = std::move(*output);

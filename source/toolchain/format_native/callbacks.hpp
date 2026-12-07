@@ -8,18 +8,24 @@
 #include "toolchain/format_native/pch.hpp"
 #include "toolchain/format_native/report.hpp"
 
+#include <string>
 #include <vector>
 
 namespace Toolchain::FormatNative {
 
-// Callbacks reports inline lambdas so their captures and behavior can be
-// reviewed at a named declaration before use.
+// Callbacks extracts inline lambdas into named declarations using the called
+// parameter's name, or callback when no parameter name is available.
 class Callbacks : public clang::ast_matchers::MatchFinder::MatchCallback {
  public:
   auto run(const clang::ast_matchers::MatchFinder::MatchResult& match)
       -> void override;
 
-  auto collect(clang::ASTContext& context, Report& report) const -> void;
+  auto collect(
+      const std::string& path,
+      const std::string& source,
+      clang::ASTContext& context,
+      clang::tooling::Replacements& replacements,
+      Report& report) const -> void;
 
  private:
   std::vector<const clang::LambdaExpr*> expressions;

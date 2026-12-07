@@ -12,6 +12,7 @@ namespace Toolchain::FormatNative {
 
 // Analysis parses one source file with its compiler arguments. Policy findings
 // enter the report separately from the compiler's syntax diagnostics.
+// Rewrites use that single parse; the repository build validates their output.
 class Analysis {
  public:
   static auto run(

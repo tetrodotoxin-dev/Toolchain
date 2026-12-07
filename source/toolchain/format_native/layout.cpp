@@ -44,7 +44,8 @@ auto Layout::format(
     return false;
   }
 
-  const clang::tooling::Range whole_file(0, source.size());
+  const clang::tooling::Range whole_file(
+      0, static_cast<unsigned>(source.size()));
   const auto replacements =
       clang::format::reformat(style->value, source, {whole_file}, path);
   auto output = clang::tooling::applyAllReplacements(source, replacements);

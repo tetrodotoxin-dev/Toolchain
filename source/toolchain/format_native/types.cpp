@@ -193,7 +193,7 @@ auto Types::collect(
       continue;
     }
 
-    const std::size_t start = sources.getFileOffset(use.getBeginLoc());
+    const unsigned start = sources.getFileOffset(use.getBeginLoc());
     bool definition = false;
     for (const clang::TypedefNameDecl* alias : aliases) {
       const std::size_t first = sources.getFileOffset(alias->getBeginLoc());
@@ -219,7 +219,7 @@ auto Types::collect(
       continue;
     }
 
-    const std::size_t finish = sources.getFileOffset(
+    const unsigned finish = sources.getFileOffset(
         clang::Lexer::getLocForEndOfToken(
             use.getEndLoc(), 0, sources, language));
     if (finish <= start) {
