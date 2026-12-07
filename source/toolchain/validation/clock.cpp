@@ -4,9 +4,13 @@
 #include "toolchain/validation/clock.hpp"
 
 #ifdef _WIN32
-#include <windows.h>
+
+#include <profileapi.h>
+
 #else
+
 #include <time.h>
+
 #endif
 
 using namespace Toolchain::Validation;
@@ -34,4 +38,5 @@ auto Clock::time_ns() const -> U64 {
   return seconds * 1'000'000'000 + nanoseconds;
 
 #endif
+
 }

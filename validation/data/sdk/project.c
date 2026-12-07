@@ -6,11 +6,15 @@
 #include "validation/data/sdk/runtime.h"
 
 #if defined(_WIN32)
-#include <windows.h>
+
+#include <libloaderapi.h>
+
 #endif
 
 #ifdef TOOLCHAIN_TEST_EXPORT
+
 #error A dependent library's export flag reached this implementation.
+
 #endif
 
 C_LINKAGE S32 toolchain_project_entry(S32 value) {
@@ -37,4 +41,5 @@ C_LINKAGE S32 toolchain_project_entry(S32 value) {
   return toolchain_runtime_entry(value);
 
 #endif
+
 }

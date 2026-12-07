@@ -2,10 +2,14 @@
 // Copyright (c) 2023-present Matt Kaes and contributors
 
 #ifdef _WIN32
-#include <windows.h>
+
+#include <synchapi.h>
+
 #else
+
 #include <errno.h>
 #include <time.h>
+
 #endif
 
 #include "toolchain/validation/test.hpp"
@@ -73,6 +77,7 @@ static auto wait_for_warning_threshold() -> void {
   }
 
 #endif
+
 }
 
 VALIDATION_TEST(Reporting, slow_pass) {
@@ -99,17 +104,17 @@ VALIDATION_TEST(Reporting, failure) {
   const S8 actual[] = {0, 127, -1};
   const U8 expected[] = {0, 127, 0};
   EXPECT_HEX(
-      (Bytes{actual, sizeof(actual)}), (Bytes{expected, sizeof(expected)}));
+      (Bytes(actual, sizeof(actual))), (Bytes(expected, sizeof(expected))));
   EXPECT_TEXT("aXc!", "abc");
   EXPECT_TEXT("a\0X", "a\0b");
 
   const U32 words[] = {1, 2};
-  const Range<U32> range = {words, 2};
-  EXPECT_EQ(range, (Range<U32>{words, 1}));
-  EXPECT_EQ((Buffer<U32>{range}), (Buffer<U32>{{words, 1}}));
+  const Range<U32> range = Range<U32>(words, 2);
+  EXPECT_EQ(range, (Range<U32>(words, 1)));
+  EXPECT_EQ((Buffer<U32>(range)), (Buffer<U32>({words, 1})));
 
-  const Buffer<char> text = {{"range", 5}};
-  EXPECT_EQ(text, (Buffer<char>{{"other", 5}}));
+  const Buffer<char> text = Buffer<char>({"range", 5});
+  EXPECT_EQ(text, (Buffer<char>({"other", 5})));
   puts("continued after EXPECT");
 }
 

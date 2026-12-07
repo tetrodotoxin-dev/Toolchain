@@ -2,18 +2,32 @@
 // Copyright (c) 2023-present Matt Kaes and contributors
 
 #ifndef TOOLCHAIN_TOOLCHAIN_H
+
 #define TOOLCHAIN_TOOLCHAIN_H
+
+#if defined(_WIN32) && !defined(WIN32_LEAN_AND_MEAN)
+
+#define WIN32_LEAN_AND_MEAN 1
+
+#endif
 
 #include "toolchain/export.h"
 
 // Target macros follow the selected compiler target during native and cross
 // compilation. Source implementations use them to select their system edge.
+
 #ifdef __wasm__
+
 #define TOOLCHAIN_WASM
+
 #elif defined(_WIN32)
+
 #define TOOLCHAIN_WINDOWS
+
 #elif defined(__linux__)
+
 #define TOOLCHAIN_LINUX
+
 #endif
 
 // The shared scalar vocabulary gives C and C++ interfaces one fixed data
@@ -28,6 +42,7 @@ typedef signed long long S64;
 
 // LP32 targets use a 16 bit `int` and a 32 bit `long`. Selecting `long` keeps
 // U32 and S32 on the fixed ABI width shared by every target.
+
 #ifdef __LP32__
 
 typedef unsigned long U32;
