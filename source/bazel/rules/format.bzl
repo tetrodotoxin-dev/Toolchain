@@ -98,6 +98,13 @@ def format():
     preceding statements or separate guards. Single runtime conditions also
     keep assignments and increments in preceding statements. Compile-time type
     checks keep their constexpr form. Callback lambdas have names before use.
+    Formatting expands local type shortcuts and uses parentheses for object
+    construction. Public associated types, array literals, designated records
+    and empty returns retain their spelling. Alias expansion preserves lexical
+    scope and literal text. Cases requiring changes in other translation units
+    or a decision about declarators remain diagnostics for explicit review.
+    Conditional directives have empty lines on either side, including around
+    include groups and nested branches.
     Source checks reject friend, wchar_t, WCHAR, wide literals,
     __builtin_unreachable, std::unreachable and __assume(0). Comment review
     rejects borrowed terminology and repeated View lifetime boilerplate.

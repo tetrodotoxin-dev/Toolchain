@@ -179,6 +179,79 @@ if __name__ == "__main__":
             policy.SourceAnalysis("if constexpr (test<Type>() && valid) {}"),
         )
 
+        # Public member aliases are associated types. Other scopes introduce
+        # spelling shortcuts and must use the represented type directly.
+        for snippet, rejected in (
+            ("using Directory = Filesystem::Directory;", True),
+            ("void f() { using Directory = Filesystem::Directory; }", True),
+            ("class Value { using Base = Container::Bytes<Heap>; };", True),
+            ("class Value { protected: using Base = Container::Bytes<Heap>; };", True),
+            ("class Value { public: template<class T> using Allocation = Storage<T>; };", False),
+            ("class Value { public: using data_type = U8; };", False),
+            ("struct Value { using Callback = void (*)(); };", False),
+            ("class Value { public: void f() { using Hidden = Module::Value; } };", True),
+            ("// using Name = Module::Value;", False),
+            ('const char* text = "using Name = Module::Value;";', False),
+            ("typedef Module::Value Name;", True),
+        ):
+            analysis = policy.SourceAnalysis(snippet)
+            assert bool(policy.alias_errors(source / "value.hpp", analysis)) == rejected, snippet
+
+        transformations = (
+            ("Value value{42};", "Value value(42);"),
+            ('Value value{"text"};', 'Value value("text");'),
+            ("Value value{};", "Value value = Value();"),
+            ("U32 count{};", "U32 count = U32();"),
+            ("Value value = {42};", "Value value = Value(42);"),
+            ("Value make() { return Value{}; }", "Value make() { return Value(); }"),
+            ("auto value = Module::Value{};", "auto value = Module::Value();"),
+            ("auto value = Value<U32>{};", "auto value = Value<U32>();"),
+            ("auto value = new Value{};", "auto value = new Value();"),
+            ("auto value = ready ? Value{} : Value{};", "auto value = ready ? Value() : Value();"),
+            ("take(first, Value{});", "take(first, Value());"),
+            ("class Value { Value() : first{42}, second{} {} U32 first; U32 second; };", "class Value { Value() : first(42), second() {} U32 first; U32 second; };"),
+            ("U8 bytes[] = {1, 2};", "U8 bytes[] = {1, 2};"),
+            ("Value value = {.size = 1};", "Value value = {.size = 1};"),
+            ("auto make() { return {}; }", "auto make() { return {}; }"),
+            ("using Name = Module::Value; Name value;", " Module::Value value;"),
+            ("class Value { using Base = Container::Bytes<Heap>; void f() { Base::clear(); } };", "class Value {  void f() { Container::Bytes<Heap>::clear(); } };"),
+            ("using A = Module::Value; using B = A; B value;", "  Module::Value value;"),
+            ('using Name = Module::Value; const char* text = "Name"; Name value;', ' const char* text = "Name"; Module::Value value;'),
+            ("using Name = Module::Value; void f() { U32 Name = 0; }", "using Name = Module::Value; void f() { U32 Name = 0; }"),
+            ("class Value { public: using data_type = U32; };", "class Value { public: using data_type = U32; };"),
+            ("using Pointer = Value*; const Pointer value;", "using Pointer = Value*; const Pointer value;"),
+            ("using Pair = Module::Pair<A, B>; TYPE(Pair);", "using Pair = Module::Pair<A, B>; TYPE(Pair);"),
+            ("// Value value{42};", "// Value value{42};"),
+            ('const char* text = "Value value{42}";', 'const char* text = "Value value{42}";'),
+        )
+        for original, expected in transformations:
+            actual = original
+            while True:
+                expanded = policy.expand_aliases(source / "value.cpp", policy.SourceAnalysis(actual))
+                if expanded == actual:
+                    break
+                actual = expanded
+            actual = policy.parenthesize_initializers(source / "value.cpp", policy.SourceAnalysis(actual))
+            assert actual == expected, (original, actual, expected)
+            repeated = policy.parenthesize_initializers(source / "value.cpp", policy.SourceAnalysis(actual))
+            assert repeated == actual, (actual, repeated)
+        declaration = "class Value { using Hidden = Module::Value; auto f() -> Hidden; };"
+        assert policy.expand_aliases(source / "value.hpp", policy.SourceAnalysis(declaration)) == declaration
+
+        for snippet in (
+            "#ifdef HOST\n#include <one.h>\n#elifdef OTHER\n#include <two.h>\n#endif\n",
+            "#ifndef GUARD\n#define GUARD\n#ifdef INNER\n#endif\n#endif\n",
+        ):
+            analysis = policy.SourceAnalysis(snippet)
+            assert policy.preprocessor_violations(snippet)
+            selected = source / "spacing.hpp"
+            selected.write_text(snippet, encoding="utf-8")
+            fixed = policy.format_source(selected, analysis).source
+            assert not policy.preprocessor_violations(fixed), fixed
+            assert policy.format_source(selected, policy.SourceAnalysis(fixed)).source == fixed
+            selected.unlink()
+        assert not policy.preprocessor_violations('auto text = R"tag(\n#ifdef DATA\n#endif\n)tag";\n')
+
         shutil.copyfile(fixtures / "project.tpl", root / "TETRO.project")
         forbidden = source / "friend.hpp"
         forbidden.write_text(
@@ -256,6 +329,24 @@ if __name__ == "__main__":
                 assert (source / ("value." + extension)).read_bytes() == (
                     fixtures / ("after." + extension + ".tpl")
                 ).read_bytes()
+
+        automatic = source / "automatic.cpp"
+        automatic.write_text(
+            '#include "example/module/value.hpp"\n'
+            'using namespace Example::Module;\n'
+            'auto make() -> Value { using Selected = Value; return Selected{}; }\n'
+            '#ifdef HOST\nconst U32 number{42};\n#else\nconst U32 number{7};\n#endif\n',
+            encoding="utf-8",
+        )
+        run(formatter, root, "--no_comment_checks", str(automatic))
+        fixed = automatic.read_bytes()
+        assert b"using Selected" not in fixed
+        assert b"return Value();" in fixed
+        assert b"number(42)" in fixed and b"number(7)" in fixed
+        assert not policy.preprocessor_violations(fixed.decode("utf-8"))
+        run(formatter, root, "--no_comment_checks", str(automatic))
+        assert automatic.read_bytes() == fixed
+        automatic.unlink()
 
         header = source / "value.hpp"
         canonical = header.read_text(encoding="utf-8")

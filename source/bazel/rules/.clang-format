@@ -4,10 +4,9 @@ Standard: Latest
 LineEnding: LF
 AttributeMacros: [EXPORTED]
 
-# Conditional branches separate their directives from declarations and
-# executable code with one empty line. Their enclosing braces, include groups
-# and header guards remain compact structural boundaries. //:format checks the
-# spacing that clang-format preserves as authored structure.
+# Conditional directives have an empty line on either side, including around
+# include groups and nested branches. File boundaries need no extra empty line.
+# //:format inserts the spacing that clang-format preserves.
 
 InsertBraces: true
 InsertNewlineAtEOF: true

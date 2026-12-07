@@ -31,10 +31,11 @@ class SourceAnalysis:
     def tokens(self):
         lines = self.source.splitlines(keepends=True)
         logical_lines = [line.rstrip("\n") for line in lines]
+        code_lines = self.code.splitlines()
         directives = []
         offset = 0
         for index, line in enumerate(lines):
-            if directive(line):
+            if directive(code_lines[index]):
                 end = logical_end(logical_lines, index)
                 length = sum(map(len, lines[index : end + 1]))
                 directives.append((offset, offset + length))
@@ -70,7 +71,7 @@ class SourceAnalysis:
 
     @cached_property
     def preprocessor(self):
-        return preprocessor_violations(self.source)
+        return preprocessor_violations(self.source, self.code)
 
     @cached_property
     def paragraphs(self):
@@ -915,6 +916,295 @@ def comment_errors(path, analysis):
     return errors
 
 
+def public_type_scope(analysis, index):
+    """Recognize public associated types without a spelling exception list."""
+    tokens = analysis.tokens
+    containing = [
+        opening
+        for opening, closing in analysis.delimiters["{"].items()
+        if opening < index < closing
+    ]
+    if not containing:
+        return False
+    opening = max(containing)
+    if executable_scope(tokens, opening, analysis.delimiters["("]):
+        return False
+    start = opening - 1
+    while start >= 0 and tokens[start][0] not in {";", "{", "}"}:
+        start -= 1
+    kinds = [
+        token for token, _, _ in tokens[start + 1 : opening]
+        if token in {"class", "struct", "union"}
+    ]
+    if not kinds:
+        return False
+    public = kinds[-1] != "class"
+    cursor = opening + 1
+    while cursor < index:
+        word = tokens[cursor][0]
+        if word in {"public", "protected", "private"} and tokens[cursor + 1][0] == ":":
+            public = word == "public"
+        if word in "({[" and cursor in analysis.delimiters[word]:
+            cursor = analysis.delimiters[word][cursor]
+        cursor += 1
+    return public
+
+
+def type_aliases(analysis):
+    """Locate aliases and the lexical region in which their names apply."""
+    tokens = analysis.tokens
+    braces = analysis.delimiters["{"]
+    for index, (word, _, _) in enumerate(tokens):
+        if word != "using" or index + 2 >= len(tokens) or tokens[index + 2][0] != "=":
+            continue
+        end = index + 3
+        while end < len(tokens) and tokens[end][0] != ";":
+            if tokens[end][0] in "({[" and end in analysis.delimiters[tokens[end][0]]:
+                end = analysis.delimiters[tokens[end][0]][end]
+            end += 1
+        if end == len(tokens):
+            continue
+        containing = [opening for opening, closing in braces.items() if opening < index < closing]
+        scope = max(containing) if containing else None
+        stop = braces[scope] if scope is not None else len(tokens)
+        yield index, end, scope, stop
+
+
+def alias_errors(path, analysis):
+    """Aliases belong to public type contracts, never local spelling shortcuts."""
+    errors = [
+        f"{path}:{line_at(analysis.source, analysis.tokens[index][1])}: type aliases define public associated types; spell this shorthand's target explicitly"
+        for index, _, _, _ in type_aliases(analysis)
+        if not public_type_scope(analysis, index)
+    ]
+    if path.suffix in {".cpp", ".hpp"}:
+        errors.extend(
+            f"{path}:{line_at(analysis.source, start)}: type aliases define public associated types; spell this shorthand's target explicitly"
+            for index, (word, start, _) in enumerate(analysis.tokens)
+            if word == "typedef" and not public_type_scope(analysis, index)
+        )
+    return errors
+
+
+def expand_aliases(path, analysis):
+    """Expand ordinary named types while preserving scope, text and API members.
+
+    Declarator aliases and shadowed names need a human decision. Their meaning
+    cannot be preserved by substituting a type spelling into every use.
+    """
+    tokens = analysis.tokens
+    source = analysis.source
+    replacements = []
+    for index, end, scope, stop in reversed(list(type_aliases(analysis))):
+        if public_type_scope(analysis, index):
+            continue
+        target = source[tokens[index + 3][1] : tokens[end][1]].strip()
+        name = tokens[index + 1][0]
+        words = [word for word, _, _ in tokens[index + 3 : end]]
+        depth = 0
+        ordinary = bool(words)
+        for word in words:
+            if word == "<":
+                depth += 1
+            elif word in {">", ">>"}:
+                depth -= len(word)
+            elif depth == 0 and not (re.fullmatch(r"[A-Za-z_]\w*", word) or word == "::"):
+                ordinary = False
+            if word in {"typename", "const", "volatile", "decltype"} and depth == 0:
+                ordinary = False
+        if not ordinary or depth != 0:
+            if not re.fullmatch(r"__underlying_type\s*\(\s*[A-Za-z_]\w*\s*\)", target):
+                continue
+        if index and tokens[index - 1][0] in {">", ">>"}:
+            continue
+        if any(tokens[index][1] <= start < tokens[end][2] for start, _, _ in analysis.comments):
+            continue
+        line_end = source.find("\n", tokens[end][2])
+        line_end = len(source) if line_end < 0 else line_end
+        if source[tokens[end][2]:line_end].lstrip().startswith(("//", "/*")):
+            continue
+        # Header aliases outside a type can be used by other translation units.
+        # Keep them visible until those callers can be migrated together.
+        if path.suffix in HEADERS and (scope is None or not enclosing_type(tokens, index, analysis.delimiters["{"])):
+            continue
+        if scope is not None and path.suffix in HEADERS and enclosing_type(tokens, index, analysis.delimiters["{"]):
+            # Out of line members can use private aliases in another file.
+            # A single file rewrite cannot migrate those uses safely.
+            cursor = scope + 1
+            segment = []
+            external = False
+            while cursor < stop:
+                word = tokens[cursor][0]
+                if word == "{" and cursor in analysis.delimiters["{"]:
+                    cursor = analysis.delimiters["{"][cursor]
+                    segment = []
+                elif word == ";":
+                    if "(" in segment and "=" not in segment and not any(token in {"using", "typedef", "static_assert"} for token in segment):
+                        external = True
+                        break
+                    segment = []
+                else:
+                    segment.append(word)
+                cursor += 1
+            if external:
+                continue
+        directive_text = "\n".join(
+            line for line in analysis.code.splitlines() if directive(line)
+        )
+        if re.search(r"\b" + re.escape(name) + r"\b", directive_text):
+            continue
+        references = []
+        safe = True
+        for cursor in range(end + 1, stop):
+            word, start, finish = tokens[cursor]
+            if word != name:
+                continue
+            if "," in target:
+                enclosing = [
+                    begin for begin, finish in analysis.delimiters["("].items()
+                    if begin < cursor < finish
+                ]
+                nearest = max(enclosing) if enclosing else None
+                if nearest is not None and nearest > 0 and tokens[nearest - 1][0].isupper():
+                    safe = False
+                    break
+            previous = tokens[cursor - 1][0]
+            following = tokens[cursor + 1][0] if cursor + 1 < len(tokens) else ""
+            if previous in {".", "->", "::"}:
+                continue
+            declaration = (
+                (re.fullmatch(r"[A-Za-z_]\w*", previous) and previous not in {"return", "new", "delete", "case", "typename"})
+                or previous in {"*", "&", "&&", ">", ">>"}
+            ) and following in {"=", ";", ",", ")", "(", "[", "{"}
+            if declaration or previous in {"using", "class", "struct", "union"}:
+                safe = False
+                break
+            references.append((start, finish, target))
+        if not safe:
+            continue
+        start = tokens[index][1]
+        finish = tokens[end][2]
+        line_start = source.rfind("\n", 0, start) + 1
+        line_end = source.find("\n", finish)
+        line_end = len(source) if line_end < 0 else line_end + 1
+        if not source[line_start:start].strip() and not source[finish:line_end].strip():
+            start, finish = line_start, line_end
+        replacements = references + [(start, finish, "")]
+        for start, finish, text in sorted(replacements, reverse=True):
+            source = source[:start] + text + source[finish:]
+        return source
+    return source
+
+
+def object_initializers(analysis):
+    """Separate object construction from blocks, arrays and record literals."""
+    tokens = analysis.tokens
+    braces = analysis.delimiters["{"]
+    parentheses = analysis.delimiters["("]
+    arrays = {
+        tokens[index - 1][0]
+        for index, (word, _, _) in enumerate(tokens)
+        if word == "[" and index > 1
+        and re.fullmatch(r"[A-Za-z_]\w*", tokens[index - 1][0])
+        and re.fullmatch(r"[A-Za-z_]\w*", tokens[index - 2][0])
+    }
+    for opening, closing in braces.items():
+        if opening >= closing or opening == 0:
+            continue
+        previous = tokens[opening - 1][0]
+        member = opening >= 2 and tokens[opening - 2][0] in {":", ","}
+        if executable_scope(tokens, opening, parentheses) and not member:
+            continue
+        start = opening - 1
+        while start >= 0 and tokens[start][0] not in {";", "{", "}", "(", ")"}:
+            start -= 1
+        prefix = [word for word, _, _ in tokens[start + 1 : opening]]
+        if any(word in {"namespace", "class", "struct", "union", "enum", "requires"} for word in prefix):
+            continue
+        if previous in CONTROL | {"extern", "]"}:
+            continue
+        if opening + 1 < closing and tokens[opening + 1][0] == ".":
+            continue
+        if previous in arrays or (previous == "=" and "]" in prefix):
+            continue
+        named = bool(re.fullmatch(r"[A-Za-z_]\w*", previous)) and previous not in STATEMENTS
+        named = named or previous in {">", ">>"}
+        assigned = previous == "=" and declaration(tokens[start + 1 : opening - 1])
+        if named or assigned:
+            yield opening, closing, assigned
+
+
+def initializer_errors(path, analysis):
+    if path.suffix not in {".cpp", ".hpp"}:
+        return []
+    return [
+        f"{path}:{line_at(analysis.source, analysis.tokens[opening][1])}: object construction uses parentheses; this initializer needs explicit review"
+        for opening, _, _ in object_initializers(analysis)
+    ]
+
+
+def parenthesize_initializers(path, analysis):
+    """Use direct construction without changing array and designated literals.
+
+    Empty variable construction needs an explicit temporary because Value v()
+    declares a function. Empty member initialization already has a receiver.
+    """
+    if path.suffix not in {".cpp", ".hpp"}:
+        return analysis.source
+    source = analysis.source
+    tokens = analysis.tokens
+    replacements = []
+    for opening, closing, assigned in object_initializers(analysis):
+        before = tokens[opening - 1][0]
+        if assigned:
+            start = opening - 2
+            while start > 0 and tokens[start - 1][0] not in {";", "{", "}", "(", ")"}:
+                start -= 1
+            prefix = [word for word, _, _ in tokens[start : opening - 2]]
+            if not prefix or any(word in {"*", "&", "&&", "auto"} for word in prefix):
+                continue
+            spelling = source[tokens[start][1]:tokens[opening - 2][1]].strip()
+            spelling = re.sub(r"^(?:(?:static|thread_local|constexpr|constinit|const|volatile)\s+)+", "", spelling)
+            replacements.extend([
+                (tokens[opening][1], tokens[opening][2], spelling + "("),
+                (tokens[closing][1], tokens[closing][2], ")"),
+            ])
+            continue
+        if not source[tokens[opening][2]:tokens[closing][1]].strip():
+            index = opening - 2
+            # A constructor member initializer is already unambiguous.
+            member = index >= 0 and tokens[index][0] in {":", ","}
+            if not member:
+                start = opening - 1
+                while start > 0 and tokens[start - 1][0] not in {";", "{", "}", "(", ")", "="}:
+                    start -= 1
+                prefix = [word for word, _, _ in tokens[start : opening - 1]]
+                variable = (
+                    prefix and before not in {">", ">>"}
+                    and tokens[opening - 2][0] != "::"
+                    and prefix[0] not in STATEMENTS | {"new", "co_await"}
+                    and not any(word in {"?", ":", ",", "[", "]", "+", "-", "||", "&&"} for word in prefix)
+                )
+                if variable:
+                    # Value v{} becomes Value v = Value(), preserving value
+                    # initialization for scalar values as well as class values.
+                    type_start = tokens[start][1]
+                    type_end = tokens[opening - 1][1]
+                    spelling = source[type_start:type_end].strip()
+                    if any(word in {"*", "&", "&&", "auto"} for word in prefix):
+                        continue
+                    spelling = re.sub(r"^(?:(?:static|thread_local|constexpr|constinit|const|volatile)\s+)+", "", spelling)
+                    replacements.append((tokens[opening][1], tokens[closing][2], " = " + spelling + "()"))
+                    continue
+        replacements.extend([
+            (tokens[opening][1], tokens[opening][2], "("),
+            (tokens[closing][1], tokens[closing][2], ")"),
+        ])
+    for start, end, value in sorted(replacements, reverse=True):
+        source = source[:start] + value + source[end:]
+    return source
+
+
 def condition_errors(path, analysis):
     """Keep conditional operations explicit without changing short-circuit order."""
     tokens = analysis.tokens
@@ -1397,6 +1687,12 @@ def trailing_return_errors(path, analysis):
             if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", token)
         ]
 
+        # Literal arguments initialize an object rather than declare function
+        # parameters. The token stream omits numbers and quoted text.
+        arguments = analysis.source[tokens[opening][2] : tokens[closing][1]].strip()
+        if re.match(r"^(?:[0-9]|[+-]\s*[0-9]|(?:u8|u|U|L)?[\"'])", arguments):
+            continue
+
         if (
             not significant
             or "=" in prefix
@@ -1594,24 +1890,18 @@ def logical_end(lines, index):
     return index
 
 
-def preprocessor_violations(source):
+def preprocessor_violations(source, code=None):
     """Locate missing paragraph boundaries around preprocessor regions."""
     lines = source.splitlines()
+    code_lines = (lexical(source)[0] if code is None else code).splitlines()
     violations = []
     for index, line in enumerate(lines):
-        current = directive(line)
+        current = directive(code_lines[index])
         if current in CONDITIONAL_DIRECTIVES:
             before = lines[index - 1] if index else ""
             end = logical_end(lines, index)
             after = lines[end + 1] if end + 1 < len(lines) else ""
-            before_directive = directive(before)
-            after_directive = directive(after)
-            if (
-                before.strip()
-                and not before.lstrip().startswith(("//", "/*", "*"))
-                and before_directive
-                not in (CONDITIONAL_DIRECTIVES | PREPROCESSOR_CONTENT)
-            ):
+            if before.strip():
                 violations.append(
                     (
                         index,
@@ -1620,12 +1910,7 @@ def preprocessor_violations(source):
                     )
                 )
 
-            if (
-                after.strip()
-                and not after.lstrip().startswith("}")
-                and after_directive
-                not in (CONDITIONAL_DIRECTIVES | PREPROCESSOR_CONTENT)
-            ):
+            if after.strip():
                 violations.append(
                     (
                         index,
@@ -1945,7 +2230,7 @@ def line_starts(source):
 
 
 def canonicalize_source(path, root, project):
-    """Apply mechanical vocabulary and include substitutions before Clang."""
+    """Apply mechanical source rewrites before Clang formats the result."""
     source = path.read_text(encoding="utf-8")
     analysis = SourceAnalysis(source)
     canonical = canonicalize_types(analysis)
@@ -1955,6 +2240,15 @@ def canonicalize_source(path, root, project):
     if not approved_file(path, root, project, APPROVED_STANDARD_INTEGER_FILES):
         canonical = remove_standard_integer_headers(canonical, analysis.code)
 
+    if canonical != analysis.source:
+        analysis = SourceAnalysis(canonical)
+
+    while True:
+        expanded = expand_aliases(path, analysis)
+        if expanded == analysis.source:
+            break
+        analysis = SourceAnalysis(expanded)
+    canonical = parenthesize_initializers(path, analysis)
     if canonical != analysis.source:
         analysis = SourceAnalysis(canonical)
 
@@ -2017,6 +2311,8 @@ def source_errors(
             ),
         )
         + declaration_errors(path, root, project, source, code)
+        + alias_errors(path, analysis)
+        + initializer_errors(path, analysis)
         + condition_errors(path, analysis)
         + unsafe_token_errors(path, analysis)
         + lambda_errors(path, analysis)
