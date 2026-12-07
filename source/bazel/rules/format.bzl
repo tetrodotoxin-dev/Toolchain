@@ -83,6 +83,9 @@ def format():
     while --all states the complete selection explicitly. Every run formats
     the selection and enforces the SDK::Module import shape. Source scans print
     aggregate comment quality status; warnings and rejections fail the command.
+    Diagnostics precede a summary of violations, comments and formatter elapsed
+    time. --check prints only that summary while retaining formatting and checks.
+    Its timing excludes Bazel startup and analysis.
     --no_comment_checks keeps the formatting and source checks while omitting
     comment review for editor save commands. SDK releases retain full review.
     Each explicit constructor carries its own comment naming the conversion
@@ -92,10 +95,12 @@ def format():
     state ownership, preprocessor boundaries, multiline brace boundaries and
     lexical paragraph order in the selected sources. Compound runtime if
     conditions compare named results; calls and state changes belong in
-    preceding statements or separate guards. Compile-time type checks keep
-    their constexpr form. Callback lambdas have names before use. Source checks
-    reject friend, wchar_t, WCHAR and __builtin_unreachable. Comment review rejects
-    borrowed terminology and repeated View lifetime boilerplate.
+    preceding statements or separate guards. Single runtime conditions also
+    keep assignments and increments in preceding statements. Compile-time type
+    checks keep their constexpr form. Callback lambdas have names before use.
+    Source checks reject friend, wchar_t, WCHAR, wide literals,
+    __builtin_unreachable, std::unreachable and __assume(0). Comment review
+    rejects borrowed terminology and repeated View lifetime boilerplate.
     """
     if native.package_name():
         fail("format must be declared from the repository root BUILD file")

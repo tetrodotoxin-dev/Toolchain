@@ -11,7 +11,9 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 
+STARTED = time.perf_counter()
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from format_policy import (
     canonicalize_source,
@@ -176,6 +178,12 @@ def main():
     )
 
     parser.add_argument(
+        "--check",
+        action="store_true",
+        help="format and check normally, printing only the summary; failures still return nonzero",
+    )
+
+    parser.add_argument(
         "--export-configuration",
         metavar="PATH",
         help="write the generated clang-format configuration inside the workspace",
@@ -212,7 +220,7 @@ def main():
         parser.error(str(error))
 
     if arguments.export_configuration:
-        if arguments.all or arguments.files:
+        if arguments.all or arguments.files or arguments.check:
             parser.error("--export-configuration selects one generated output")
 
         destination = (root / arguments.export_configuration).resolve()
@@ -275,12 +283,12 @@ def main():
             with ProcessPoolExecutor(max_workers=workers) as processes:
                 batches = list(processes.map(format_batch, batches))
 
-    formatted = False
+    format_failures = 0
+    tool_output = []
     results = []
     for status, stdout, stderr, batch in batches:
-        formatted |= bool(status)
-        print(stdout, end="", file=sys.stdout)
-        print(stderr, end="", file=sys.stderr)
+        format_failures += bool(status)
+        tool_output.extend(output.rstrip() for output in (stdout, stderr) if output)
         results.extend(batch)
 
     for path, source, code, findings, verdicts in sorted(results):
@@ -304,16 +312,26 @@ def main():
             )
         )
 
-    report = ([summary(comment_verdicts)] if comment_checks else []) + warnings + errors
-    stream = sys.stderr if warnings or errors else sys.stdout
-    if report:
-        print("\n".join(report), file=stream, flush=True)
+    failed = bool(format_failures or warnings or errors)
+    stream = sys.stderr if failed else sys.stdout
+    if not arguments.check:
+        diagnostics = tool_output + warnings + errors
+        if diagnostics:
+            print("\n".join(diagnostics), file=stream, flush=True)
 
-    if formatted or warnings or errors:
-        return 1
+    report = [
+        "Format summary:",
+        f"  Files: {len(files)}",
+        f"  Violations: {len(errors) + len(warnings)} "
+        f"(errors: {len(errors)}, warnings: {len(warnings)})",
+        f"  Clang-format failures: {format_failures}",
+    ]
+    if comment_checks:
+        report.append(summary(comment_verdicts))
 
-    print(f"Formatted {len(files)} source files.")
-    return 0
+    report.append(f"Elapsed: {time.perf_counter() - STARTED:.3f} s")
+    print("\n".join(report), file=stream, flush=True)
+    return int(failed)
 
 
 if __name__ == "__main__":

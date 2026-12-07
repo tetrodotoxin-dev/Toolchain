@@ -5,6 +5,7 @@
 import importlib.util
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -23,6 +24,17 @@ def run(formatter, root, *arguments, status=0):
 
     assert result.returncode == status, result.stdout + result.stderr
     return result
+
+
+def report(result):
+    """Separate diagnostics from the footer, checking its variable timing field."""
+    assert not (result.stdout and result.stderr), result
+    output = result.stderr or result.stdout
+    diagnostics, separator, stats = output.partition("Format summary:\n")
+    assert separator, output
+    stats, separator, elapsed = stats.rpartition("\nElapsed: ")
+    assert separator and re.fullmatch(r"\d+\.\d{3} s\n", elapsed), output
+    return diagnostics, "Format summary:\n" + stats + "\n"
 
 
 if __name__ == "__main__":
@@ -72,6 +84,23 @@ if __name__ == "__main__":
             ("void f() { __builtin_unreachable(); }", True),
             ("wchar_t* text;", True),
             ("WCHAR text[32];", True),
+            ('auto text = L"wide";', True),
+            ("auto value = L'x';", True),
+            ('auto text = LR"tag(wide)tag";', True),
+            ("std::unreachable();", True),
+            ("::std :: unreachable ();", True),
+            ("__assume(0);", True),
+            ("__assume(false);", True),
+            ('auto text = u8"utf8";', False),
+            ('auto text = u"utf16";', False),
+            ('auto text = U"utf32";', False),
+            ("auto value = 'x';", False),
+            ("auto value = 0xFF'FF;", False),
+            ("auto value = 1'000;", False),
+            ("object.unreachable();", False),
+            ("project_std::unreachable();", False),
+            ('auto text = R"tag(L"wide" std::unreachable() __assume(0))tag";', False),
+            ('// L"wide", LR"(wide)" and __assume(0)\nvoid f();', False),
             ('const char* text = "wchar_t __builtin_unreachable";', False),
             ("// wchar_t and __builtin_unreachable\nvoid f();", False),
         ):
@@ -122,7 +151,17 @@ if __name__ == "__main__":
             ("Result{write()} && valid", True),
             ("ready && (++index < size)", True),
             ("ready && (value = next)", True),
+            ("value = next()", True),
+            ("(value = next()) != 0", True),
+            ("++index", True),
+            ("index-- > 0", True),
+            ("value += step", True),
+            ("value <<= step", True),
             ("!write()", False),
+            ("count == limit", False),
+            ("count != next()", False),
+            ("auto value = next(); value != 0", False),
+            ("sizeof(++index)", False),
             ("ready && valid", False),
             ("ready and (valid or done)", False),
             ("(count > 0) && (count < size)", False),
@@ -152,15 +191,19 @@ if __name__ == "__main__":
             assert "friend declarations are forbidden" in result.stderr, result.stderr
         forbidden.unlink()
         condition = source / "condition.cpp"
-        condition.write_text(
-            '#include "value.hpp"\nusing namespace Example::Module;\n'
-            "auto check() -> void { if (ready() && valid) {} }\n",
-            encoding="utf-8",
-        )
-        result = run(formatter, root, "--no_comment_checks", str(condition), status=1)
-        assert (
-            "compound if conditions use named results" in result.stderr
-        ), result.stderr
+        for expression, diagnostic in (
+            ("ready() && valid", "compound if conditions use named results"),
+            ("value = next()", "if conditions compare values"),
+        ):
+            condition.write_text(
+                '#include "value.hpp"\nusing namespace Example::Module;\n'
+                "auto check() -> void { if (" + expression + ") {} }\n",
+                encoding="utf-8",
+            )
+            result = run(
+                formatter, root, "--no_comment_checks", str(condition), status=1
+            )
+            assert diagnostic in result.stderr, result.stderr
         condition.unlink()
         shortcuts = source / "shortcuts.cpp"
         for snippet, diagnostic in (
@@ -170,6 +213,9 @@ if __name__ == "__main__":
             ),
             ("wchar_t* text = nullptr;", "wchar_t is forbidden"),
             ("WCHAR text[32];", "WCHAR is forbidden"),
+            ('auto text = LR"(wide)";', "wide literals are forbidden"),
+            ("std::unreachable();", "std::unreachable is forbidden"),
+            ("__assume(0);", "__assume(0) is forbidden"),
             ("value.visit([] { return 1; }, fallback);", "assign lambda callbacks"),
         ):
             shortcuts.write_text(
@@ -186,11 +232,13 @@ if __name__ == "__main__":
         for extension in ("c", "h", "hpp"):
             private = source / ("private." + extension)
             private.write_text(
-                "#define TOOLCHAIN_PRIVATE_HEADER 1\nwchar_t* text;\n",
+                "#define TOOLCHAIN_PRIVATE_HEADER 1\nwchar_t* text;\n"
+                'const void* label = L"wide";\n',
                 encoding="utf-8",
             )
             result = run(formatter, root, "--no_comment_checks", str(private), status=1)
             assert "wchar_t is forbidden" in result.stderr, result.stderr
+            assert "wide literals are forbidden" in result.stderr, result.stderr
             private.unlink()
         for extension in ["cpp", "hpp"]:
             shutil.copyfile(
@@ -198,8 +246,12 @@ if __name__ == "__main__":
                 source / ("value." + extension),
             )
 
-        for arguments in [[], ["--all"]]:
-            run(formatter, root, *arguments)
+        for arguments in [["--check"], [], ["--all"], ["--check", "--all"]]:
+            result = run(formatter, root, *arguments)
+            diagnostics, stats = report(result)
+            assert not diagnostics, diagnostics
+            assert "Violations: 0 (errors: 0, warnings: 0)" in stats, stats
+            assert "Comment quality:" in stats, stats
             for extension in ["cpp", "hpp"]:
                 assert (source / ("value." + extension)).read_bytes() == (
                     fixtures / ("after." + extension + ".tpl")
@@ -250,9 +302,20 @@ if __name__ == "__main__":
             status=1,
         )
 
-        assert result.stderr.replace(str(root), "<workspace>").replace("\\", "/") == (
-            fixtures / "errors.txt"
-        ).read_text(encoding="utf-8"), result.stderr
+        diagnostics, stats = report(result)
+        assert (diagnostics + stats).replace(str(root), "<workspace>").replace(
+            "\\", "/"
+        ) == (fixtures / "errors.txt").read_text(encoding="utf-8"), result.stderr
+
+        quiet = run(
+            formatter,
+            root,
+            "--check",
+            "source/example/module/broken.cpp",
+            "source/example/module/broken.hpp",
+            status=1,
+        )
+        assert report(quiet) == ("", stats), quiet
 
         result = run(
             formatter,
@@ -265,6 +328,18 @@ if __name__ == "__main__":
 
         assert "comment quality" not in result.stderr.lower(), result.stderr
         assert "raw allocation is restricted" in result.stderr, result.stderr
+        diagnostics, stats = report(result)
+        assert "Violations: 5 (errors: 5, warnings: 0)" in stats, stats
+        quiet = run(
+            formatter,
+            root,
+            "--check",
+            "--no_comment_checks",
+            "source/example/module/broken.cpp",
+            "source/example/module/broken.hpp",
+            status=1,
+        )
+        assert report(quiet) == ("", stats), quiet
         for extension in ["cpp", "hpp"]:
             assert (source / ("broken." + extension)).read_bytes() == (
                 fixtures / ("invalid.after." + extension + ".tpl")
@@ -329,6 +404,34 @@ if __name__ == "__main__":
             assert (
                 f":{line}: guard C++ namespaces and classes" in result.stderr
             ), result.stderr
+
+        incomplete = source / "incomplete.cpp"
+        incomplete.write_text("auto check() -> void {\n  if (\n", encoding="utf-8")
+        result = run(formatter, root, "--no_comment_checks", str(incomplete), status=1)
+        diagnostics, stats = report(result)
+        assert "Clang-format failures: 1" in stats, result
+        quiet = run(
+            formatter, root, "--check", "--no_comment_checks", str(incomplete), status=1
+        )
+        assert report(quiet) == ("", stats), quiet
+        incomplete.unlink()
+
+        # More than one worker must retain every finding without printing it.
+        batch = [source / f"private{index}.c" for index in range(64)]
+        for path in batch:
+            path.write_text("WCHAR text[32];\n", encoding="utf-8")
+        result = run(
+            formatter,
+            root,
+            "--check",
+            "--no_comment_checks",
+            *map(str, batch),
+            status=1,
+        )
+        diagnostics, stats = report(result)
+        assert not diagnostics, diagnostics
+        assert "Files: 64" in stats, stats
+        assert "Violations: 64 (errors: 64, warnings: 0)" in stats, stats
 
     print(
         "Four formatter fixtures matched expected bytes and diagnostics; repeat formatting preserved the output."

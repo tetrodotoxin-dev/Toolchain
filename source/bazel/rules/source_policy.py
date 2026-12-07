@@ -17,7 +17,8 @@ class SourceAnalysis:
     def __init__(self, source):
         self.source = source
 
-        self.code, self.comments = lexical(source)
+        self.wide_literals = []
+        self.code, self.comments = lexical(source, self.wide_literals)
 
     @cached_property
     def raw_tokens(self):
@@ -101,7 +102,9 @@ OWNED_TYPE_DECLARATION = re.compile(
     r"\s*(?=[:{;])"
 )
 RAW_STRING = re.compile(r'(?:u8|u|U|L)?R"([^ ()\\\t\r\n]{0,16})\(')
-LEXICAL_BOUNDARY = re.compile(r"//|/\*|" + RAW_STRING.pattern + r"|[\"']")
+LEXICAL_BOUNDARY = re.compile(
+    r"//|/\*|" + RAW_STRING.pattern + r"|(?<!\w)(?:u8|u|U|L)[\"']|[\"']"
+)
 FORWARD_DECLARATION = re.compile(
     r"\b(?:class|struct|union)\s+[A-Za-z_][A-Za-z0-9_]*\s*;|"
     r"\benum(?:\s+(?:class|struct))?\s+[A-Za-z_][A-Za-z0-9_]*"
@@ -293,7 +296,7 @@ FLEXIBLE_TYPES = (
 )
 
 
-def lexical(source):
+def lexical(source, wide_literals=None):
     """Preserve source positions while collecting comments and masking text."""
     output = list(source)
     comments = []
@@ -328,9 +331,9 @@ def lexical(source):
             ):
                 index += 1
                 continue
-            elif source[index] in "\"'":
-                quote = source[index]
-                end = index + 1
+            elif boundary.group()[-1] in "\"'":
+                quote = boundary.group()[-1]
+                end = boundary.end()
                 while end < len(source):
                     if source[end] == "\\":
                         end += 2
@@ -342,6 +345,11 @@ def lexical(source):
             else:
                 index += 1
                 continue
+
+            # Collect wide literals in the existing lexical pass so later
+            # checks can distinguish them from examples inside comments/text.
+            if wide_literals is not None and source[index] == "L":
+                wide_literals.append(index)
 
         for position in range(index, min(end, len(source))):
             if output[position] != "\n":
@@ -819,13 +827,24 @@ def unsafe_token_errors(path, analysis):
         "wchar_t": "wchar_t is forbidden; use UTF-8 and keep UTF-16 at Windows API boundaries",
         "WCHAR": "WCHAR is forbidden; a typedef does not exempt wchar_t storage",
         "__builtin_unreachable": "__builtin_unreachable is forbidden; handle failure or terminate explicitly",
+        "standard_unreachable": "std::unreachable is forbidden; handle failure or terminate explicitly",
+        "assume_unreachable": "__assume(0) is forbidden; handle failure or terminate explicitly",
     }
-    return [
-        f"{path}:{line_at(analysis.source, match.start())}: {messages[match.group()]}"
+    errors = [
+        f"{path}:{line_at(analysis.source, match.start())}: {messages[match.lastgroup]}"
         for match in re.finditer(
-            r"\b(?:wchar_t|WCHAR|__builtin_unreachable)\b", analysis.code
+            r"\b(?:(?P<wchar_t>wchar_t)\b|(?P<WCHAR>WCHAR)\b|"
+            r"(?P<__builtin_unreachable>__builtin_unreachable)\b|"
+            r"(?P<standard_unreachable>std\s*::\s*unreachable)\b|"
+            r"(?P<assume_unreachable>__assume\s*\(\s*(?:0|false)\s*\)))",
+            analysis.code,
         )
     ]
+    errors.extend(
+        f"{path}:{line_at(analysis.source, offset)}: wide literals are forbidden; use UTF-8 text and convert at Windows API boundaries"
+        for offset in analysis.wide_literals
+    )
+    return errors
 
 
 def lambda_errors(path, analysis):
@@ -953,10 +972,15 @@ def condition_errors(path, analysis):
             )
             for position in selected
         )
-        if not compound:
-            continue
         for position in selected:
             token = tokens[position][0]
+            if token in mutations:
+                errors.append(
+                    f"{path}:{line_at(analysis.source, start)}: if conditions compare values; move assignments and increments to preceding statements"
+                )
+                break
+            if not compound:
+                continue
             previous = tokens[position - 1][0]
             call = token == "(" and (
                 previous in {")", "]", "}"}
@@ -982,7 +1006,7 @@ def condition_errors(path, analysis):
                             call = True
                             break
                     cursor -= 1
-            if call or token in mutations:
+            if call:
                 errors.append(
                     f"{path}:{line_at(analysis.source, start)}: compound if conditions use named results; keep calls and mutations in preceding statements or separate guards"
                 )

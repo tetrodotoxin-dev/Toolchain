@@ -20,7 +20,7 @@ C_LINKAGE S32 toolchain_project_entry(S32 value) {
   // Loading the module exercises runtime packaging independently of
   // the linked runtime's import library. The provider retains the DLL through
   // the call and releases it after the returned function finishes.
-  HMODULE module = LoadLibraryW(L"plugin.dll");
+  HMODULE module = LoadLibraryA("plugin.dll");
   if (!module) {
     return -1;
   }
