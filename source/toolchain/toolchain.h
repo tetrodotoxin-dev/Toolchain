@@ -30,8 +30,15 @@
 
 #endif
 
-// The shared scalar vocabulary gives C and C++ interfaces one fixed data
-// layout. CppSize names the compiler address width for native system calls.
+// Tetrodotoxin's canonical data model is LP64: bytes are 8 bits, short is 16,
+// int is 32, and long, long long and pointers are 64 bits. The fixed-width
+// types below preserve those integer widths across native C and C++ ABIs.
+// Count is always U64. CppSize follows the compiler's native size type.
+//
+// Native system calls retain their declared types. Converting a project
+// integer to a narrower native type must be explicit at that boundary.
+// Wasm32 currently retains 32-bit native pointers; moving that backend to the
+// canonical pointer width is separate from the fixed-width scalar contract.
 typedef unsigned char U8;
 typedef unsigned short int U16;
 typedef unsigned long long U64;

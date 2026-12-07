@@ -65,6 +65,7 @@ _LINK = [
     ACTION_NAMES.cpp_link_nodeps_dynamic_library,
 ]
 _COMPILE_FLAGS = [
+    "-Werror=shorten-64-to-32",
     "-ffile-compilation-dir=.",
     "-ffile-prefix-map=" + RESOURCE_INCLUDE + "=toolchain/clang/include",
     "-ffile-reproducible",
