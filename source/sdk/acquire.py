@@ -16,6 +16,7 @@ import zipfile
 
 import installation
 import llvm
+import llvm_development
 import normalize
 
 
@@ -235,6 +236,17 @@ def populate(name, record, root, destination, system):
         if not library.exists():
             os.link(destination / ("bin/llvm-ar" + suffix), library)
         llvm.normalize(destination)
+    elif name == "llvm_development":
+        asset = pin["asset"]
+        url = (
+            "https://github.com/llvm/llvm-project/releases/download/"
+            + record["release"]
+            + "/"
+            + asset.replace("+", "%2B")
+        )
+        llvm_development.extract(
+            download(root, url, pin["sha256"]), destination, asset, system
+        )
     elif name == "windows":
         for package in record["packages"]:
             archive = download(root, package["url"], package["sha256"])
@@ -299,6 +311,11 @@ def populate(name, record, root, destination, system):
 
 def validate(name, record, destination, system):
     suffix = ".exe" if system == "windows" else ""
+    if name == "llvm_development":
+        for relative in llvm_development.required(system):
+            if not (destination / relative).is_file():
+                raise ValueError(name + " installation is missing " + str(relative))
+        return
     required = {
         "llvm": [
             "bin/" + program + suffix

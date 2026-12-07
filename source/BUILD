@@ -47,6 +47,7 @@ filegroup(
         ":header_files",
         "//source/bazel:sources",
         "//source/toolchain/validation:sources",
+        "//source/toolchain/format_native:sources",
         "//source/vscode:sources",
     ],
 )

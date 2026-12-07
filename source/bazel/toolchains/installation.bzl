@@ -31,6 +31,8 @@ def _installed(ctx):
     if not ctx.attr.ready:
         target = {"Linux SDK": "linux", "Windows SDK": "windows", "Web SDK": "web", "Node": "web"}.get(ctx.attr.component)
         command = "bazel run :setup" + (" -- --target " + target if target else "")
+        if ctx.attr.component == "LLVM Development":
+            command += " -- --development"
         fail("Toolchain " + ctx.attr.component + " is not installed. Run `" + command + "`.")
     return [DefaultInfo(files = depset(ctx.files.srcs))]
 

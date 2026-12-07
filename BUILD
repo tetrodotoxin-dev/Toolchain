@@ -15,6 +15,7 @@ exports_files(
 toolchains()
 
 format()
+alias(name = "format_native", actual = "//source/toolchain/format_native:format_native")
 
 sdk(tags = ["manual"])
 

@@ -1,0 +1,137 @@
+// # Toolchain
+// Copyright (c) 2023-present Matt Kaes and contributors
+
+#include "toolchain/format_native/work.hpp"
+
+#include "llvm/Support/Error.h"
+#include "llvm/Support/FileSystem.h"
+#include "llvm/Support/raw_ostream.h"
+#include "toolchain/format_native/analysis.hpp"
+
+#include <algorithm>
+#include <atomic>
+#include <fstream>
+#include <iterator>
+#include <thread>
+#include <utility>
+
+using namespace Toolchain::FormatNative;
+
+static auto read_file(const std::string& path, std::string& source) -> bool {
+  std::ifstream stream(path, std::ios::binary);
+  if (!stream) {
+    return false;
+  }
+
+  source.assign(
+      std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+  return !stream.bad();
+}
+
+static auto write_file(const std::string& path, const std::string& source)
+    -> bool {
+  // Keep the original source intact until the complete replacement is ready.
+  auto temporary = llvm::sys::fs::TempFile::create(path + ".%%%%%%.tmp");
+  if (!temporary) {
+    llvm::consumeError(temporary.takeError());
+    return false;
+  }
+
+  {
+    llvm::raw_fd_ostream stream(temporary->FD, false);
+    stream.write(source.data(), source.size());
+    stream.flush();
+    if (stream.has_error()) {
+      llvm::consumeError(temporary->discard());
+      return false;
+    }
+  }
+
+  llvm::Error outcome = temporary->keep(path);
+  if (outcome) {
+    llvm::consumeError(std::move(outcome));
+    llvm::consumeError(temporary->discard());
+    return false;
+  }
+
+  return true;
+}
+
+static auto process(
+    const std::string& path,
+    const std::vector<std::string>& compiler_arguments,
+    const clang::format::FormatStyle& style,
+    bool dry_run) -> Work::Result {
+  Work::Result result;
+  std::string source;
+  if (!read_file(path, source)) {
+    result.report.add(path, "cannot read source");
+    result.failed = true;
+    return result;
+  }
+
+  if (!Analysis::run(path, source, compiler_arguments, result.report)) {
+    result.report.add(path, "C++ parsing failed");
+    result.failed = true;
+    return result;
+  }
+
+  std::string formatted;
+  std::string error;
+  if (!Layout::format(path, source, style, formatted, error)) {
+    result.report.add(path, "formatting failed: " + error);
+    result.failed = true;
+    return result;
+  }
+
+  if (formatted == source) {
+    return result;
+  }
+
+  if (dry_run) {
+    result.report.add(path, "formatting differs");
+  } else if (!write_file(path, formatted)) {
+    result.report.add(path, "cannot write formatted source");
+    result.failed = true;
+    return result;
+  }
+
+  result.changed = true;
+  return result;
+}
+
+auto Work::run(
+    const std::vector<std::string>& files,
+    const std::vector<std::string>& compiler_arguments,
+    const clang::format::FormatStyle& style,
+    bool dry_run,
+    unsigned jobs) -> std::vector<Result> {
+  std::vector<Result> results(files.size());
+  std::atomic_size_t next = 0;
+  const std::size_t workers =
+      std::min(files.size(), std::max(std::size_t(jobs), std::size_t(1)));
+
+  auto worker = [&]() {
+    while (true) {
+      const std::size_t index = next.fetch_add(1);
+      if (index >= files.size()) {
+        return;
+      }
+
+      results[index] =
+          process(files[index], compiler_arguments, style, dry_run);
+    }
+  };
+
+  std::vector<std::thread> threads;
+  threads.reserve(workers);
+  for (std::size_t index = 0; index < workers; ++index) {
+    threads.emplace_back(worker);
+  }
+
+  for (std::thread& thread : threads) {
+    thread.join();
+  }
+
+  return results;
+}

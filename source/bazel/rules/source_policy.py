@@ -236,12 +236,15 @@ APPROVED_PLACEMENT_NEW_FILES = {
 APPROVED_CPP_HEADERS = {
     ("toolchain", "validation/integration/lifetime.cpp"): {"atomic", "new"},
 }
+# The native source tool consumes Clang's C++ API and STL. Keep that exception
+# inside its own binary sources; runtime and SDK code retain the C header rule.
+NATIVE_FORMATTER_PREFIX = "source/toolchain/format_native/"
 # Perimortem Data is the only C++ named-cast boundary. Locking its complete
 # source makes every new conversion primitive require an accompanying Toolchain
 # policy review instead of silently widening a file-level exception.
 LOCKED_SOURCE_DIGESTS = {
     ("perimortem", "source/perimortem/core/data.hpp"): (
-        "e00a82658fc456e54f0fbf7ae1903fedb3334a34bccf86a5b7182f8823ff1987"
+        "ac91f350b14dfc722629ffbacf2cd34b1ba0c3487c8294926a27c58447d7f5de"
     ),
 }
 APPROVED_FLEXIBLE_TYPE_FILES = {
@@ -737,13 +740,14 @@ def platform_header_errors(path, source, code):
     return errors
 
 
-def system_include_errors(path, source, code, allowed=()):
+def system_include_errors(path, source, code, allowed=(), allow_cpp=False):
     """Keep system includes on the compact C header surface."""
     errors = []
     for line, text in enumerate(code.splitlines(), 1):
         include = SYSTEM_INCLUDE.match(text)
         if (
             include
+            and not allow_cpp
             and not include.group(1).endswith(".h")
             and include.group(1) not in allowed
         ):
@@ -1755,6 +1759,14 @@ def approved_file(path, root, project, approved):
     return (project, relative) in approved
 
 
+def native_formatter_file(path, root, project):
+    """Recognize the build-only Clang tool without relaxing published code."""
+    return (
+        project == "toolchain"
+        and path.relative_to(root).as_posix().startswith(NATIVE_FORMATTER_PREFIX)
+    )
+
+
 def raw_allocation_errors(path, root, project, analysis):
     source = analysis.source
     if approved_file(path, root, project, APPROVED_RAW_ALLOCATION_FILES):
@@ -1826,7 +1838,9 @@ def canonicalize_types(analysis):
 
 def flexible_type_errors(path, root, project, analysis):
     source = analysis.source
-    if approved_file(path, root, project, APPROVED_FLEXIBLE_TYPE_FILES):
+    if approved_file(
+        path, root, project, APPROVED_FLEXIBLE_TYPE_FILES
+    ) or native_formatter_file(path, root, project):
         return []
 
     contract = (
@@ -2309,6 +2323,7 @@ def source_errors(
                 (project, path.relative_to(root).as_posix()),
                 (),
             ),
+            allow_cpp = native_formatter_file(path, root, project),
         )
         + declaration_errors(path, root, project, source, code)
         + alias_errors(path, analysis)

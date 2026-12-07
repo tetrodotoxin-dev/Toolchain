@@ -9,6 +9,21 @@
       "linux": {"platform": "linux-amd64-musl", "sha256": "7e40cc03fec925670e478abf1bf432918e7c8ef745941dbb23abbd860386f265"}
     }
   },
+  "llvm_development": {
+    "version": "22.1.8",
+    "revision": 2,
+    "release": "llvmorg-22.1.8",
+    "archives": {
+      "windows": {
+        "asset": "clang+llvm-22.1.8-x86_64-pc-windows-msvc.tar.xz",
+        "sha256": "d96c2cc1736f4eb7fa43cb9bbdf56d93551a9ae0a9aadb9c99c3c3b2b712a234"
+      },
+      "linux": {
+        "asset": "LLVM-22.1.8-Linux-X64.tar.xz",
+        "sha256": "df0e1ecf16caf3489a272a5eea4eec9b0d82878f6477fa309504f918a0006384"
+      }
+    }
+  },
   "windows": {"version": "10.0.26100.7705-msvc14.44", "revision": 1},
   "linux": {"version": "ubuntu22.04-20260925", "revision": 1, "snapshot": "20260925T000000Z"},
   "web": {

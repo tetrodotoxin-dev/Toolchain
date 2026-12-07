@@ -53,6 +53,13 @@ host_tools = use_repo_rule(
 
 host_tools(name = "host_tools")
 
+llvm_development = use_repo_rule(
+    "//source/bazel:toolchains/development/repository.bzl",
+    "llvm_development",
+)
+
+llvm_development(name = "llvm_development")
+
 register_toolchains(
     "//:cc_toolchain_for_linux_x86_64",
     "//:cc_toolchain_for_wasm32",

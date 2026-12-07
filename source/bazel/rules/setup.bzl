@@ -54,7 +54,7 @@ _setup = rule(
         "_metadata": attr.label(default = Label("@host_tools//:installation.json"), allow_single_file = True),
         "_installation": attr.label_list(default = [
             Label("//source:sdk/" + name)
-            for name in ["installation.py", "acquire.py", "normalize.py", "llvm.py", "tools.json", "linux.json", "windows.json"]
+            for name in ["installation.py", "acquire.py", "normalize.py", "llvm.py", "llvm_development.py", "tools.json", "linux.json", "windows.json"]
         ], allow_files = True),
         "_bazelrc": attr.label(default = Label("//:.bazelrc"), allow_single_file = True),
         "_headers": attr.label(default = Label("//source:header_files")),

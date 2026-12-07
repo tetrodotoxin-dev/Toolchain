@@ -22,6 +22,11 @@ def main():
         help="install Linux, Windows and Web target environments",
     )
     parser.add_argument(
+        "--development",
+        action="store_true",
+        help="install LLVM development headers and libraries for Toolchain source tools",
+    )
+    parser.add_argument(
         "--target", choices=("linux", "windows", "web"), action="append", default=[]
     )
     arguments = parser.parse_args()
@@ -34,6 +39,8 @@ def main():
         else [description["system"], *arguments.target]
     )
     names = ["llvm"] + sorted(targets)
+    if arguments.development:
+        names.append("llvm_development")
     if "web" in targets:
         names.append("node")
     overrides = description["overrides"]
