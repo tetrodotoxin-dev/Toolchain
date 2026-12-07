@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <map>
+#include <set>
 #include <string>
 #include <utility>
 
@@ -136,6 +137,7 @@ auto Callbacks::collect(
   // first preserves nested rewrites without parsing the generated source.
   std::vector<clang::tooling::Replacement> edits(
       replacements.begin(), replacements.end());
+  std::set<std::pair<unsigned, unsigned>> extracted;
   for (const clang::LambdaExpr* expression : ordered) {
     const CallbackSite site = callback_site(context, *expression);
     if (!site.inline_use) {
@@ -161,6 +163,11 @@ auto Callbacks::collect(
     const unsigned start = sources.getFileOffset(opening);
     const unsigned finish = sources.getFileOffset(
         clang::Lexer::getLocForEndOfToken(closing, 0, sources, language));
+    const bool first = extracted.emplace(start, finish).second;
+    if (!first) {
+      continue;
+    }
+
     std::string body = source.substr(start, finish - start);
     std::vector<clang::tooling::Replacement> retained;
     std::vector<clang::tooling::Replacement> nested;

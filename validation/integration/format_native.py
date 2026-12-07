@@ -279,6 +279,19 @@ def main(formatter):
         assert "both(first, second);" in expanded, expanded
         run(formatter, moved, "--check")
 
+        instantiated = root / "instantiated_callback.cpp"
+        instantiated.write_text(
+            "template<class T> auto value(T source) { "
+            "return [source] { return source; }(); }\n"
+            "void use() { (void)value(1); (void)value(2L); }\n",
+            encoding="utf-8",
+        )
+        run(formatter, instantiated)
+        expanded = instantiated.read_text(encoding="utf-8")
+        assert expanded.count("auto callback = [source]") == 1, expanded
+        assert "auto callback = callback;" not in expanded, expanded
+        run(formatter, instantiated, "--check")
+
         writable = root / "writable.cpp"
         original = (
             "namespace Access { struct Bytes {}; }\n"
@@ -303,6 +316,17 @@ def main(formatter):
         assert diagnostic.count("compound if condition uses") == 6, diagnostic
         assert diagnostic.count("move assignments and increments") == 2, diagnostic
         assert writable.read_text(encoding="utf-8") == original
+
+        repeated = root / "instantiated_condition.cpp"
+        repeated.write_text(
+            "struct Query { bool change(); };\n"
+            "template<class T> void check(Query& query, T ready) { "
+            "if (query.change() && ready) {} }\n"
+            "void use(Query& query) { check(query, true); check(query, 1); }\n",
+            encoding="utf-8",
+        )
+        diagnostic = run(formatter, repeated, "--dry-run", expected=1)
+        assert diagnostic.count("compound if condition uses") == 1, diagnostic
 
         overloaded = root / "overloaded_condition.cpp"
         overloaded.write_text(

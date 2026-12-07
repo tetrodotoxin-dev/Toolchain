@@ -5,6 +5,7 @@
 
 #include "toolchain/format_native/pch.hpp"
 
+#include <set>
 #include <string>
 
 using namespace Toolchain::FormatNative;
@@ -196,6 +197,7 @@ auto Conditions::run(const clang::ast_matchers::MatchFinder::MatchResult& match)
 auto Conditions::collect(const clang::ASTContext& context, Report& report) const
     -> void {
   const clang::SourceManager& sources = context.getSourceManager();
+  std::set<unsigned> reported;
   for (const clang::IfStmt* statement : statements) {
     const bool constexpr_check = statement->isConstexpr();
     const bool consteval_check = statement->isConsteval();
@@ -205,6 +207,11 @@ auto Conditions::collect(const clang::ASTContext& context, Report& report) const
 
     const clang::Expr* condition = statement->getCond();
     if (has_mutation(condition)) {
+      const unsigned location = statement->getIfLoc().getRawEncoding();
+      if (!reported.insert(location).second) {
+        continue;
+      }
+
       report.add(
           location_of(sources, statement->getIfLoc()),
           "if conditions compare values; move assignments and increments to "
@@ -215,6 +222,11 @@ auto Conditions::collect(const clang::ASTContext& context, Report& report) const
     const bool compound = has_logical(condition);
     const bool writable = has_writable_call(condition);
     if (compound && writable) {
+      const unsigned location = statement->getIfLoc().getRawEncoding();
+      if (!reported.insert(location).second) {
+        continue;
+      }
+
       report.add(
           location_of(sources, statement->getIfLoc()),
           "compound if condition uses a writable or unproven call; evaluate "
