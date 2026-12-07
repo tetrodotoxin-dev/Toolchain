@@ -17,7 +17,7 @@ formatter_pch(
 
 cc_library(
     name = "analysis",
-    srcs = ["analysis.cpp", "pch.hpp"],
+    srcs = ["analysis.cpp", "callbacks.cpp", "callbacks.hpp", "conditions.cpp", "conditions.hpp", "pch.hpp", "types.cpp", "types.hpp"],
     hdrs = ["analysis.hpp", "report.hpp"],
     includes = ["../.."],
     copts = [
@@ -36,6 +36,12 @@ cc_binary(
     srcs = glob(["*.cpp", "*.hpp"], exclude = [
         "analysis.cpp",
         "analysis.hpp",
+        "callbacks.cpp",
+        "callbacks.hpp",
+        "conditions.cpp",
+        "conditions.hpp",
+        "types.cpp",
+        "types.hpp",
         "report.hpp",
         "pch.cpp",
         "pch.hpp",

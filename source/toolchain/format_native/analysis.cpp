@@ -3,7 +3,10 @@
 
 #include "toolchain/format_native/analysis.hpp"
 
+#include "toolchain/format_native/callbacks.hpp"
+#include "toolchain/format_native/conditions.hpp"
 #include "toolchain/format_native/pch.hpp"
+#include "toolchain/format_native/types.hpp"
 
 #include <memory>
 #include <string>
@@ -410,6 +413,40 @@ class AnalysisConsumer : public clang::ASTConsumer {
             clang::ast_matchers::isExpansionInMainFile())
             .bind("scalar_initializer"),
         &initializers);
+    finder.addMatcher(
+        clang::ast_matchers::ifStmt(
+            clang::ast_matchers::isExpansionInMainFile())
+            .bind("condition"),
+        &conditions);
+    finder.addMatcher(
+        clang::ast_matchers::lambdaExpr(
+            clang::ast_matchers::isExpansionInMainFile())
+            .bind("callback"),
+        &callbacks);
+    finder.addMatcher(
+        clang::ast_matchers::typeLoc(
+            clang::ast_matchers::loc(clang::ast_matchers::typedefType()),
+            clang::ast_matchers::isExpansionInMainFile())
+            .bind("integer_use"),
+        &types);
+    finder.addMatcher(
+        clang::ast_matchers::typeLoc(
+            clang::ast_matchers::loc(clang::ast_matchers::builtinType()),
+            clang::ast_matchers::isExpansionInMainFile())
+            .bind("integer_use"),
+        &types);
+    finder.addMatcher(
+        clang::ast_matchers::typedefNameDecl(
+            clang::ast_matchers::hasAnyName(
+                "U8", "U16", "U32", "U64", "S8", "S16", "S32", "S64", "R32",
+                "R64"))
+            .bind("project_integer"),
+        &types);
+    finder.addMatcher(
+        clang::ast_matchers::typedefNameDecl(
+            clang::ast_matchers::isExpansionInMainFile())
+            .bind("alias_definition"),
+        &types);
     if (header) {
       finder.addMatcher(
           clang::ast_matchers::cxxRecordDecl(
@@ -425,6 +462,9 @@ class AnalysisConsumer : public clang::ASTConsumer {
     finder.matchAST(context);
     aliases.collect(path, source, context, replacements, report);
     initializers.collect(path, context, replacements, report);
+    conditions.collect(context, report);
+    callbacks.collect(context, report);
+    types.collect(path, source, context, replacements, report);
 
     const std::size_t declarations = records.size();
     bool private_header = false;
@@ -454,6 +494,9 @@ class AnalysisConsumer : public clang::ASTConsumer {
   HeaderRecords records;
   LocalAliases aliases;
   ScalarInitializers initializers;
+  Conditions conditions;
+  Callbacks callbacks;
+  Types types;
   clang::tooling::Transformer friend_rule;
   clang::ast_matchers::MatchFinder finder;
   bool header;
