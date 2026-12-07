@@ -40,7 +40,9 @@ POLICY_HOOK_CALL = re.compile(
     r"([A-Za-z_][A-Za-z0-9_]*)\s*\("
 )
 COPYRIGHT_METADATA = re.compile(r"^Copyright\s*\(c\)(?:\s|$)", re.IGNORECASE)
-PROJECT_METADATA = re.compile(r"#?\s*[A-Za-z][A-Za-z0-9_.-]*")
+PROJECT_METADATA = re.compile(
+    r"(?:Tetrodotoxin Project|#?\s*[A-Za-z][A-Za-z0-9_.-]*)"
+)
 AMBIGUOUS_OWNERSHIP = re.compile(
     r"\b(?:"
     r"owned\s+(?:allocations?|data|lifetimes?|memory|objects?|resources?|"

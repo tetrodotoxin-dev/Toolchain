@@ -1,4 +1,4 @@
-// # Toolchain
+// Tetrodotoxin Project
 // Copyright (c) 2023-present Matt Kaes and contributors
 
 #include "toolchain/format_native/work.hpp"
@@ -7,6 +7,7 @@
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/raw_ostream.h"
 #include "toolchain/format_native/analysis.hpp"
+#include "toolchain/format_native/header.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -70,9 +71,16 @@ static auto process(
     return result;
   }
 
+  std::string headed;
+  if (!Header::normalize(source, headed)) {
+    result.report.add(path, "copyright header requires manual review");
+    result.failed = true;
+    return result;
+  }
+
   std::string rewritten;
   if (!Analysis::run(
-          path, source, compiler_arguments, rewritten, result.report)) {
+          path, headed, compiler_arguments, rewritten, result.report)) {
     result.report.add(path, "C++ analysis failed");
     result.failed = true;
     return result;

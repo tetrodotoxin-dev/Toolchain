@@ -44,6 +44,25 @@ if __name__ == "__main__":
     sys.modules[specification.name] = policy
     specification.loader.exec_module(policy)
 
+    notice = policy.PROJECT_HEADER
+    copyright = policy.COPYRIGHT_LINE
+    for source in (
+        "// # Tetrodotoxin\n" + copyright + "\n\nclass Value {};\n",
+        "// # Toolchain\n" + copyright + "\n\nclass Value {};\n",
+        copyright + "\n\nclass Value {};\n",
+        "class Value {};\n",
+    ):
+        normalized = policy.canonicalize_header(source)
+        assert normalized.startswith(notice), normalized
+        assert policy.canonicalize_header(normalized) == normalized
+
+    assert policy.canonicalize_header(
+        "// Tetrodotoxin Project\r\n" + copyright + "\r\nclass Value {};\r\n"
+    ).startswith(notice)
+    unknown = "// Copyright (c) 2024 Another Author\nclass Value {};\n"
+    assert policy.canonicalize_header(unknown) == unknown
+    assert policy.header_errors(Path("value.cpp"), unknown)
+
     formatter = Path(
         ".bin/bin/format.cmd" if os.name == "nt" else ".bin/bin/format.sh"
     ).resolve()

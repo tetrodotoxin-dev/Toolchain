@@ -1,4 +1,4 @@
-// # Toolchain
+// Tetrodotoxin Project
 // Copyright (c) 2023-present Matt Kaes and contributors
 
 #ifdef _WIN32

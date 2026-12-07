@@ -9,6 +9,52 @@ import subprocess
 
 HEADERS = {".h", ".hpp"}
 IMPLEMENTATIONS = {".cpp"}
+PROJECT_HEADER = (
+    "// Tetrodotoxin Project\n"
+    "// Copyright (c) 2023-present Matt Kaes and contributors\n"
+)
+COPYRIGHT_LINE = "// Copyright (c) 2023-present Matt Kaes and contributors"
+
+
+def canonicalize_header(source):
+    """Use the shared project notice while preserving any other copyright."""
+    if source.startswith(PROJECT_HEADER):
+        return source
+
+    lines = source.splitlines(keepends=True)
+    first = lines[0].rstrip("\r\n") if lines else ""
+    second = lines[1].rstrip("\r\n") if len(lines) > 1 else ""
+    if first == "// Tetrodotoxin Project" and second == COPYRIGHT_LINE:
+        return PROJECT_HEADER + "".join(lines[2:])
+
+    if first == "// Tetrodotoxin Project" and second.startswith("// Copyright"):
+        return source
+
+    if first == "// Tetrodotoxin Project":
+        return PROJECT_HEADER + "".join(lines[1:])
+
+    if first.startswith("// # ") and second == COPYRIGHT_LINE:
+        return PROJECT_HEADER + "".join(lines[2:])
+
+    if first == COPYRIGHT_LINE:
+        return PROJECT_HEADER + "".join(lines[1:])
+
+    if first.startswith("// Copyright") or (
+        first.startswith("// # ") and second.startswith("// Copyright")
+    ):
+        return source
+
+    return PROJECT_HEADER + "\n" + source
+
+
+def header_errors(path, source):
+    if path.suffix not in HEADERS | IMPLEMENTATIONS | {".c"}:
+        return []
+
+    if source.startswith(PROJECT_HEADER):
+        return []
+
+    return [f"{path}:1: copyright header requires the Tetrodotoxin Project notice"]
 
 
 class SourceAnalysis:
@@ -2252,7 +2298,7 @@ def line_starts(source):
 def canonicalize_source(path, root, project):
     """Apply mechanical source rewrites before Clang formats the result."""
     source = path.read_text(encoding="utf-8")
-    analysis = SourceAnalysis(source)
+    analysis = SourceAnalysis(canonicalize_header(source))
     canonical = canonicalize_types(analysis)
     if canonical != analysis.source:
         analysis = SourceAnalysis(canonical)
@@ -2314,7 +2360,8 @@ def source_errors(
 ):
     source, code = analysis.source, analysis.code
     return (
-        private_header_errors(path, source, code)
+        header_errors(path, source)
+        + private_header_errors(path, source, code)
         + c_header_api_errors(path, source, code)
         + header_identity_errors(path, root, source, code)
         + namespace_errors(path, source, code)

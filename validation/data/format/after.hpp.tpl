@@ -1,3 +1,6 @@
+// Tetrodotoxin Project
+// Copyright (c) 2023-present Matt Kaes and contributors
+
 #pragma once
 namespace Example::Module {
 // Value retains one unsigned scalar and exposes read access through get_value.

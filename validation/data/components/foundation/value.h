@@ -1,3 +1,4 @@
+// Tetrodotoxin Project
 // Copyright (c) 2023-present Matt Kaes and contributors
 
 #ifndef TOOLCHAIN_COMPONENTS_FOUNDATION_VALUE_H

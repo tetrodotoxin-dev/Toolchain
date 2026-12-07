@@ -32,6 +32,10 @@ def main(formatter):
         )
         run(formatter, source)
         output = source.read_text(encoding="utf-8")
+        assert output.startswith(
+            "// Tetrodotoxin Project\n"
+            "// Copyright (c) 2023-present Matt Kaes and contributors\n"
+        ), output
         assert "using Alias" not in output, output
         assert "::Module::Value value;" in output, output
         assert "int Alias = 0;" in output, output
@@ -125,6 +129,13 @@ def main(formatter):
             formatter, public, "--dry-run", expected=1
         )
         assert "header must define one top-level class" in diagnostic
+
+        unknown = root / "unknown.cpp"
+        original = "// Copyright (c) 2024 Another Author\nvoid use() {}\n"
+        unknown.write_text(original, encoding="utf-8")
+        diagnostic = run(formatter, unknown, expected=1)
+        assert "copyright header requires manual review" in diagnostic
+        assert unknown.read_text(encoding="utf-8") == original
 
 
 if __name__ == "__main__":
