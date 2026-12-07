@@ -3,8 +3,7 @@
 
 #pragma once
 
-#include "clang/Format/Format.h"
-
+#include <memory>
 #include <string>
 
 namespace Toolchain::FormatNative {
@@ -13,17 +12,23 @@ namespace Toolchain::FormatNative {
 // failure leaves the original source unchanged.
 class Layout {
  public:
+  Layout();
+  ~Layout();
+
   static auto load(
       const std::string& configuration,
-      clang::format::FormatStyle& style,
+      Layout& layout,
       std::string& error) -> bool;
 
-  static auto format(
+  auto format(
       const std::string& path,
       const std::string& source,
-      const clang::format::FormatStyle& style,
       std::string& formatted,
-      std::string& error) -> bool;
+      std::string& error) const -> bool;
+
+ private:
+  struct Style;
+  std::unique_ptr<Style> style;
 };
 
 }  // namespace Toolchain::FormatNative

@@ -250,6 +250,10 @@ LOCKED_SOURCE_DIGESTS = {
 APPROVED_FLEXIBLE_TYPE_FILES = {
     ("toolchain", "source/toolchain/toolchain.h"),
 }
+# Layout keeps Clang's formatting type out of the native tool's public header.
+APPROVED_OPAQUE_DECLARATIONS = {
+    ("toolchain", "source/toolchain/format_native/layout.hpp"): {"struct Style;"},
+}
 APPROVED_STANDARD_INTEGER_FILES = set()
 CANONICAL_TYPE_SUBSTITUTIONS = {
     "int8_t": "S8",
@@ -819,6 +823,8 @@ def declaration_errors(path, root, project, source, code):
         )
 
     for match in FORWARD_DECLARATION.finditer(code):
+        if match.group(0).strip() in APPROVED_OPAQUE_DECLARATIONS.get(source_key, ()):
+            continue
         errors.append(
             f"{path}:{line_at(source, match.start())}: declarations include their complete owner"
         )

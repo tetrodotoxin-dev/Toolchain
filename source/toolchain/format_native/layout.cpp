@@ -11,9 +11,18 @@
 
 using namespace Toolchain::FormatNative;
 
+struct Layout::Style {
+  clang::format::FormatStyle value;
+
+  explicit Style(clang::format::FormatStyle input) : value(std::move(input)) {}
+};
+
+Layout::Layout() = default;
+Layout::~Layout() = default;
+
 auto Layout::load(
     const std::string& configuration,
-    clang::format::FormatStyle& style,
+    Layout& layout,
     std::string& error) -> bool {
   auto loaded = clang::format::getStyle("file", configuration, "none");
   if (!loaded) {
@@ -21,19 +30,23 @@ auto Layout::load(
     return false;
   }
 
-  style = std::move(*loaded);
+  layout.style = std::make_unique<Style>(std::move(*loaded));
   return true;
 }
 
 auto Layout::format(
     const std::string& path,
     const std::string& source,
-    const clang::format::FormatStyle& style,
     std::string& formatted,
-    std::string& error) -> bool {
+    std::string& error) const -> bool {
+  if (!style) {
+    error = "formatting style has not been loaded";
+    return false;
+  }
+
   const clang::tooling::Range whole_file(0, source.size());
   const auto replacements =
-      clang::format::reformat(style, source, {whole_file}, path);
+      clang::format::reformat(style->value, source, {whole_file}, path);
   auto output = clang::tooling::applyAllReplacements(source, replacements);
   if (!output) {
     error = llvm::toString(output.takeError());

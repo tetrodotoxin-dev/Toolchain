@@ -24,7 +24,7 @@ class Work {
   static auto run(
       const std::vector<std::string>& files,
       const std::vector<std::string>& compiler_arguments,
-      const clang::format::FormatStyle& style,
+      const Layout& layout,
       bool dry_run,
       unsigned jobs) -> std::vector<Result>;
 };

@@ -18,6 +18,7 @@ class Analysis {
       const std::string& path,
       const std::string& source,
       const std::vector<std::string>& compiler_arguments,
+      std::string& rewritten,
       Report& report) -> bool;
 };
 

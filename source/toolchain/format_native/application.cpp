@@ -98,8 +98,8 @@ auto Application::run(int count, const char* arguments[]) -> int {
     return 2;
   }
 
-  clang::format::FormatStyle style;
-  if (!Layout::load(configuration, style, error)) {
+  Layout layout;
+  if (!Layout::load(configuration, layout, error)) {
     std::cerr << error << '\n';
     return 2;
   }
@@ -109,7 +109,7 @@ auto Application::run(int count, const char* arguments[]) -> int {
   }
 
   const auto results =
-      Work::run(files, compiler_arguments, style, dry_run, jobs);
+      Work::run(files, compiler_arguments, layout, dry_run, jobs);
   std::size_t changed = 0;
   std::size_t failed = 0;
   std::size_t findings = 0;

@@ -60,7 +60,7 @@ static auto write_file(const std::string& path, const std::string& source)
 static auto process(
     const std::string& path,
     const std::vector<std::string>& compiler_arguments,
-    const clang::format::FormatStyle& style,
+    const Layout& layout,
     bool dry_run) -> Work::Result {
   Work::Result result;
   std::string source;
@@ -70,15 +70,17 @@ static auto process(
     return result;
   }
 
-  if (!Analysis::run(path, source, compiler_arguments, result.report)) {
-    result.report.add(path, "C++ parsing failed");
+  std::string rewritten;
+  if (!Analysis::run(
+          path, source, compiler_arguments, rewritten, result.report)) {
+    result.report.add(path, "C++ analysis failed");
     result.failed = true;
     return result;
   }
 
   std::string formatted;
   std::string error;
-  if (!Layout::format(path, source, style, formatted, error)) {
+  if (!layout.format(path, rewritten, formatted, error)) {
     result.report.add(path, "formatting failed: " + error);
     result.failed = true;
     return result;
@@ -103,7 +105,7 @@ static auto process(
 auto Work::run(
     const std::vector<std::string>& files,
     const std::vector<std::string>& compiler_arguments,
-    const clang::format::FormatStyle& style,
+    const Layout& layout,
     bool dry_run,
     unsigned jobs) -> std::vector<Result> {
   std::vector<Result> results(files.size());
@@ -119,7 +121,7 @@ auto Work::run(
       }
 
       results[index] =
-          process(files[index], compiler_arguments, style, dry_run);
+          process(files[index], compiler_arguments, layout, dry_run);
     }
   };
 

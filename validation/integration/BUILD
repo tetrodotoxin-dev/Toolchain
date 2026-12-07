@@ -131,6 +131,15 @@ FORMAT = check(
     data = ["//:format"],
 )
 
+check(
+    name = "format_native",
+    srcs = ["format_native.py"],
+    args = [".bin/bin/$(rootpath //:format_native)"],
+    data = ["//:format_native", "//source/bazel:rules/.clang-format"],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
 # These native leaves prove the component graph and both library linkages in the
 # current checkout before archive construction adds another repository boundary.
 component_headers(
