@@ -1,5 +1,6 @@
 # http://clang.llvm.org/docs/ClangFormatStyleOptions.html
 BasedOnStyle: Chromium
+ColumnLimit: 100
 Standard: Latest
 LineEnding: LF
 AttributeMacros: [EXPORTED]

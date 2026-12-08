@@ -5,6 +5,7 @@
 
 #include "toolchain/format_native/callbacks.hpp"
 #include "toolchain/format_native/conditions.hpp"
+#include "toolchain/format_native/directives.hpp"
 #include "toolchain/format_native/forbidden.hpp"
 #include "toolchain/format_native/paragraphs.hpp"
 #include "toolchain/format_native/pch.hpp"
@@ -483,6 +484,7 @@ class AnalysisConsumer : public clang::ASTConsumer {
     forbidden.collect(context, report);
     types.collect(path, source, context, replacements, report);
     paragraphs.collect(path, source, context, replacements, report);
+    Directives::collect(path, source, context, replacements, report);
     callbacks.collect(path, source, context, replacements, report);
 
     const std::size_t declarations = records.size();

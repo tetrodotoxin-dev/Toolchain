@@ -123,6 +123,51 @@ def main(formatter):
         assert "#define KEEP()" in expanded, expanded
         run(formatter, continuations, "--check")
 
+        directives = root / "directives.cpp"
+        directives.write_text(
+            "#ifndef EXAMPLE_H\n#define EXAMPLE_H\n"
+            "#define FIRST 1\n#define SECOND 2\n"
+            "#define STEP(value) \\\n  ((value) + 1)\n"
+            "#define TOUCH(value) \\\n  do { \\\n    (value) += 1; \\\n  } while (false)\n"
+            "#if FIRST\nint first;\n#elif SECOND\nint second;\n"
+            "#else\nint other;\n#endif\n"
+            "static_assert(STEP(2) == 3);\n"
+            "void use() { int value = 0; TOUCH(value); }\n#endif\n",
+            encoding="utf-8",
+        )
+        run(formatter, directives)
+        expanded = directives.read_text(encoding="utf-8")
+        assert "#ifndef EXAMPLE_H\n#define EXAMPLE_H\n#define FIRST 1\n#define SECOND 2" in expanded, expanded
+        assert "#if FIRST\n\nint first;\n\n#elif SECOND\n\nint second;" in expanded, expanded
+        assert "#else\n\nint other;\n\n#endif\n\nstatic_assert" in expanded, expanded
+        assert "#define STEP(value) ((value) + 1)" in expanded, expanded
+        assert "#define TOUCH(value)" in expanded and "\\\n" in expanded, expanded
+        run(formatter, directives, "--check")
+
+        inactive = root / "inactive.cpp"
+        inactive.write_text(
+            '#if 0\n#ifdef INNER\nint dormant;\n#endif\n#endif\n'
+            'const char* text = R"text(\n#ifdef LITERAL\n#endif\n)text";\n',
+            encoding="utf-8",
+        )
+        run(formatter, inactive)
+        expanded = inactive.read_text(encoding="utf-8")
+        assert "#if 0\n\n#ifdef INNER\n\nint dormant;\n\n#endif\n\n#endif" in expanded, expanded
+        assert 'R"text(\n#ifdef LITERAL\n#endif\n)text"' in expanded, expanded
+        run(formatter, inactive, "--check")
+
+        comments = root / "comment_width.cpp"
+        prose = "// " + " ".join(["readable"] * 10)
+        declaration = "void store_readable_qualified_names(const char* source, unsigned long long count) {}"
+        assert 80 < len(prose) <= 100
+        assert 80 < len(declaration) <= 100
+        comments.write_text(prose + "\n" + declaration + "\n", encoding="utf-8")
+        run(formatter, comments)
+        expanded = comments.read_text(encoding="utf-8")
+        assert prose in expanded, expanded
+        assert declaration in expanded, expanded
+        run(formatter, comments, "--check")
+
         source = root / "alias.cpp"
         source.write_text(
             "namespace Module { struct Value {}; }\n"
