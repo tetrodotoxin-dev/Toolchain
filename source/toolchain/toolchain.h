@@ -37,8 +37,10 @@
 //
 // Native system calls retain their declared types. Converting a project
 // integer to a narrower native type must be explicit at that boundary.
-// Wasm32 currently retains 32-bit native pointers; moving that backend to the
-// canonical pointer width is separate from the fixed-width scalar contract.
+//
+// Pointers follow the target architecture: eight bytes on 64-bit systems and
+// four bytes on 32-bit systems, including Wasm32 for Godot Web. CppSize follows
+// that native width while Count remains U64.
 typedef unsigned char U8;
 typedef unsigned short int U16;
 typedef unsigned long long U64;
