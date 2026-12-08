@@ -24,6 +24,32 @@ def main(formatter):
     with tempfile.TemporaryDirectory(prefix="tetro-native-format-") as temporary:
         root = Path(temporary)
 
+        dependent = root / "dependent.cpp"
+        dependent.write_text(
+            "template<class T> struct Parenthesized { T value; "
+            "Parenthesized(T input) : value(input) {} };\n"
+            "template<class T> struct Braced { T value; "
+            "Braced(T input) : value{input} {} };\n"
+            "template<unsigned N> struct Storage { unsigned char bytes[N]{}; };\n",
+            encoding="utf-8",
+        )
+        run(formatter, dependent)
+        expanded = dependent.read_text(encoding="utf-8")
+        assert expanded.count(": value(input)") == 2, expanded
+        assert "bytes[N]{};" in expanded, expanded
+
+        shared = root / "a.hpp"
+        consumer = root / "b.cpp"
+        for jobs in (1, 4):
+            shared.write_text("using Shortcut = int;\nstruct Shared {};\n", encoding="utf-8")
+            consumer.write_text('#include "a.hpp"\nShortcut use(Shortcut value) { return value; }\n', encoding="utf-8")
+            result = subprocess.run(
+                [str(formatter), "--jobs", str(jobs), str(shared), str(consumer), "--", "-std=c++23"],
+                capture_output=True, text=True, encoding="utf-8",
+            )
+            assert result.returncode == 0, result.stdout + result.stderr
+            assert "Shortcut" not in shared.read_text(encoding="utf-8")
+
         database = root / "database"
         database.mkdir()
         (database / "include").mkdir()
@@ -816,7 +842,7 @@ def main(formatter):
         diagnostic = run(
             formatter, public, "--dry-run", expected=1
         )
-        assert "header must define one top-level class" in diagnostic
+        assert "header must define one type family" in diagnostic
 
         unknown = root / "unknown.cpp"
         original = "// Copyright (c) 2024 Another Author\nvoid use() {}\n"

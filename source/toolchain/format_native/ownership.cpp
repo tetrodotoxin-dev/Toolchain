@@ -58,6 +58,10 @@ auto Ownership::native_formatter() const -> bool {
   return project == "toolchain" && relative.starts_with("source/toolchain/format_native/");
 }
 
+auto Ownership::get_relative() const -> const std::string& {
+  return relative;
+}
+
 auto Ownership::verify(const std::string& path, const std::string& source, Report& report) const
     -> bool {
   const char* expected = nullptr;

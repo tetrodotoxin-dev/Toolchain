@@ -1,5 +1,6 @@
 # Copyright (c) 2023-present Matt Kaes and contributors
 load("//source/bazel:toolchains/cc.bzl", "toolchains")
+load("//source/bazel:rules/compilation.bzl", "compilation_database")
 load("//validation/integration:candidate.bzl", "candidate_snapshot")
 load(":defs.bzl", "format", "sdk", "setup", "validation")
 
@@ -16,6 +17,14 @@ toolchains()
 
 format()
 alias(name = "format_native", actual = "//source/toolchain/format_native:format_native")
+
+compilation_database(
+    name = "_format_commands",
+    targets = [
+        "//source/toolchain/format_native:analysis",
+        "//source/toolchain/format_native:frontend",
+    ],
+)
 
 sdk(tags = ["manual"])
 

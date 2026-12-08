@@ -8,6 +8,12 @@
 using namespace Toolchain::FormatNative;
 
 static auto constructor_range(const clang::Expr* expression) -> clang::SourceRange {
+  // Uninstantiated constructor arguments can be untyped ParenListExpr nodes.
+  // Their parentheses already have the required spelling.
+  if (llvm::isa<clang::ParenListExpr>(expression)) {
+    return {};
+  }
+
   if (expression->getType()->isArrayType()) {
     return {};
   }
@@ -28,7 +34,11 @@ static auto constructor_range(const clang::Expr* expression) -> clang::SourceRan
   }
 
   const auto* syntax = list->isSemanticForm() ? list->getSyntacticForm() : list;
-  if (syntax == nullptr || syntax->hasDesignatedInit()) {
+  if (syntax == nullptr) {
+    syntax = list;
+  }
+
+  if (syntax->hasDesignatedInit()) {
     return {};
   }
 
@@ -163,6 +173,10 @@ auto Initializers::collect(
   }
 
   for (const auto* field : fields) {
+    if (field->getType()->isArrayType()) {
+      continue;
+    }
+
     if (field->hasInClassInitializer() && field->getInClassInitStyle() == clang::ICIS_ListInit) {
       explicit_type(*field, constructor_range(field->getInClassInitializer()));
     }

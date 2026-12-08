@@ -11,6 +11,24 @@ package(
     ],
 )
 
+cc_library(
+    name = "compilation_dependency",
+    testonly = True,
+    defines = ["TRANSITIVE_FLAG=13"],
+    local_defines = ["DEPENDENCY_PRIVATE=99"],
+)
+
+cc_library(
+    name = "compilation_fixture",
+    testonly = True,
+    srcs = ["compilation/value.c", "compilation/value.cpp"],
+    hdrs = ["compilation/flags.h"],
+    defines = ["PUBLIC_FLAG=23"],
+    local_defines = ["LOCAL_FLAG=41"],
+    copts = ["-DUSER_FLAG=71"],
+    deps = [":compilation_dependency"],
+)
+
 exports_files(
     [
         "sdk/toolchain.build.tpl",

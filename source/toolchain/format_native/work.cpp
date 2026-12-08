@@ -111,10 +111,8 @@ static auto process(
 
   if (dry_run) {
     result.report.add(path, "formatting differs");
-  } else if (!write_file(path, formatted)) {
-    result.report.add(path, "cannot write formatted source");
-    result.failed = true;
-    return result;
+  } else {
+    result.formatted = std::move(formatted);
   }
 
   result.changed = true;
@@ -152,6 +150,20 @@ auto Work::run(
 
   for (std::thread& thread : threads) {
     thread.join();
+  }
+
+  for (std::size_t index = 0; !dry_run && index < results.size(); ++index) {
+    Result& result = results[index];
+    if (!result.changed) {
+      continue;
+    }
+
+    const bool written = write_file(files[index], result.formatted);
+    if (!written) {
+      result.report.add(files[index], "cannot write formatted source");
+      result.failed = true;
+      result.changed = false;
+    }
   }
 
   return results;

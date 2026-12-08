@@ -13,12 +13,15 @@ namespace Toolchain::FormatNative {
 
 // Work gives each file its own parser, findings and replacement output. Workers
 // share only immutable compiler configurations and formatting style.
+// All workers finish reading before changed files are written, so includes
+// always see the input source rather than another worker's rewrites.
 class Work {
  public:
   struct Result {
     Report report;
     bool changed = false;
     bool failed = false;
+    std::string formatted;
   };
 
   static auto run(

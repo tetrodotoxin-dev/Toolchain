@@ -8,13 +8,52 @@
 #include "clang/Tooling/JSONCompilationDatabase.h"
 #include "llvm/Support/VirtualFileSystem.h"
 
+#include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <memory>
 #include <utility>
 
 using namespace Toolchain::FormatNative;
 
+static auto workspace_database(const std::vector<std::string>& files) -> std::string {
+  const char* workspace = std::getenv("BUILD_WORKSPACE_DIRECTORY");
+  if (workspace == nullptr) {
+    return {};
+  }
+
+  const auto root = std::filesystem::canonical(workspace);
+  for (const auto& file : files) {
+    const auto relative = std::filesystem::canonical(file).lexically_relative(root);
+    const auto first = relative.begin();
+    if (first == relative.end() || (*first != "source" && *first != "validation")) {
+      return {};
+    }
+  }
+
+  for (const auto& directory : {root, root / ".bin/bin/_format_commands"}) {
+    if (std::filesystem::is_regular_file(directory / "compile_commands.json")) {
+      return directory.string();
+    }
+  }
+
+  return {};
+}
+
 static auto header_arguments(std::vector<std::string>& arguments, std::string& error) -> bool {
+  std::vector<std::string> prefixes;
+  for (std::size_t index = 0; index < arguments.size(); ++index) {
+    const auto& argument = arguments[index];
+    if (argument.starts_with("/Yu") || argument.starts_with("/Yc")) {
+      const auto name = argument.size() > 3
+                            ? argument.substr(3)
+                            : (index + 1 < arguments.size() ? arguments[++index] : "");
+      if (!name.empty()) {
+        prefixes.push_back(std::filesystem::path(name).lexically_normal().generic_string());
+      }
+    }
+  }
+
   std::vector<std::string> retained;
   for (std::size_t index = 0; index < arguments.size(); ++index) {
     const auto& argument = arguments[index];
@@ -24,6 +63,20 @@ static auto header_arguments(std::vector<std::string>& arguments, std::string& e
       }
 
       continue;
+    }
+
+    if (argument.starts_with("/FI")) {
+      const bool separate = argument.size() == 3 && index + 1 < arguments.size();
+      const auto name = separate ? arguments[index + 1] : argument.substr(3);
+      const auto normalized = std::filesystem::path(name).lexically_normal().generic_string();
+      const auto found = std::find(prefixes.begin(), prefixes.end(), normalized);
+      if (found != prefixes.end()) {
+        if (separate) {
+          ++index;
+        }
+
+        continue;
+      }
     }
 
     llvm::StringRef option(argument);
@@ -48,8 +101,9 @@ auto Commands::load(
     std::vector<std::vector<std::string>>& commands,
     std::string& error) -> bool {
   std::unique_ptr<clang::tooling::CompilationDatabase> database;
-  if (!directory.empty()) {
-    const auto path = std::filesystem::absolute(directory) / "compile_commands.json";
+  const auto selected = directory.empty() && extra.empty() ? workspace_database(files) : directory;
+  if (!selected.empty()) {
+    const auto path = std::filesystem::absolute(selected) / "compile_commands.json";
     database = clang::tooling::JSONCompilationDatabase::loadFromFile(
         path.string(), error, clang::tooling::JSONCommandLineSyntax::AutoDetect);
     if (!database) {
@@ -71,7 +125,7 @@ auto Commands::load(
         return false;
       }
 
-      const auto& entry = entries.front();
+      const auto entry = clang::tooling::transferCompileCommand(entries.front(), file);
       arguments = clang::tooling::getClangStripOutputAdjuster()(entry.CommandLine, file);
       arguments = clang::tooling::getClangStripDependencyFileAdjuster()(arguments, file);
       const auto base = std::filesystem::path(entry.Directory);
@@ -79,6 +133,14 @@ auto Commands::load(
       for (std::size_t index = 1; index < arguments.size(); ++index) {
         const std::string& argument = arguments[index];
         if (argument == "-c" || argument == "/c" || argument == "--") {
+          continue;
+        }
+
+        if (argument.starts_with("/Fo") || argument.starts_with("/Fd")) {
+          if (argument.size() == 3 && index + 1 < arguments.size()) {
+            ++index;
+          }
+
           continue;
         }
 

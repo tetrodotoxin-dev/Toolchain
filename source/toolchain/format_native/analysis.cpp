@@ -15,6 +15,7 @@
 #include "toolchain/format_native/paragraphs.hpp"
 #include "toolchain/format_native/pch.hpp"
 #include "toolchain/format_native/returns.hpp"
+#include "toolchain/format_native/structure.hpp"
 #include "toolchain/format_native/types.hpp"
 
 #include <chrono>
@@ -49,46 +50,6 @@ class FriendLocation : public clang::transformer::MatchComputation<std::string> 
   auto toString() const -> std::string override { return "friend location"; }
 };
 
-// HeaderRecords applies the one class per header rule to template families.
-// A specialization belongs to its primary template even when Clang creates a
-// separate record for it. Nested classes belong to the enclosing definition.
-class HeaderRecords : public clang::ast_matchers::MatchFinder::MatchCallback {
- public:
-  auto run(const clang::ast_matchers::MatchFinder::MatchResult& match) -> void override {
-    const auto* record = match.Nodes.getNodeAs<clang::CXXRecordDecl>("record");
-    if (record == nullptr) {
-      return;
-    }
-
-    const clang::DeclContext* owner = record->getDeclContext();
-    const bool global = owner->isTranslationUnit();
-    const bool namespaced = owner->isNamespace();
-    if (global || namespaced) {
-      const clang::Decl* identity = record->getCanonicalDecl();
-      const auto* primary = record->getDescribedClassTemplate();
-      const auto* specialization = llvm::dyn_cast<clang::ClassTemplateSpecializationDecl>(record);
-      if (primary != nullptr) {
-        identity = primary->getCanonicalDecl();
-      } else if (specialization != nullptr) {
-        identity = specialization->getSpecializedTemplate()->getCanonicalDecl();
-      }
-
-      for (const clang::Decl* existing : declarations) {
-        if (existing == identity) {
-          return;
-        }
-      }
-
-      declarations.push_back(identity);
-    }
-  }
-
-  auto size() const -> std::size_t { return declarations.size(); }
-
- private:
-  std::vector<const clang::Decl*> declarations;
-};
-
 class FriendFindings {
  public:
   FriendFindings(Report& destination) : report(destination) {}
@@ -114,7 +75,6 @@ class AnalysisConsumer : public clang::ASTConsumer {
       clang::tooling::Replacements& edits,
       const std::string& source,
       std::string file,
-      bool is_header,
       clang::Preprocessor& processor,
       unsigned header_budget_ms)
       : report(destination),
@@ -129,7 +89,6 @@ class AnalysisConsumer : public clang::ASTConsumer {
                 clang::transformer::Generator<std::string>(std::make_shared<FriendLocation>())),
             FriendFindings(destination)),
 
-        header(is_header),
         preprocessor(processor),
         header_budget_ms(header_budget_ms) {
     friend_rule.registerMatchers(&finder);
@@ -233,14 +192,26 @@ class AnalysisConsumer : public clang::ASTConsumer {
         clang::ast_matchers::functionDecl(clang::ast_matchers::isExpansionInMainFile())
             .bind("function_return"),
         &returns);
-    if (header) {
-      finder.addMatcher(
-          clang::ast_matchers::cxxRecordDecl(
-              clang::ast_matchers::isDefinition(), clang::ast_matchers::isExpansionInMainFile(),
-              clang::ast_matchers::unless(clang::ast_matchers::isImplicit()))
-              .bind("record"),
-          &records);
-    }
+    finder.addMatcher(
+        clang::ast_matchers::namespaceDecl(clang::ast_matchers::isExpansionInMainFile())
+            .bind("structure_namespace"),
+        &structure);
+    finder.addMatcher(
+        clang::ast_matchers::usingDirectiveDecl(clang::ast_matchers::isExpansionInMainFile())
+            .bind("structure_import"),
+        &structure);
+    finder.addMatcher(
+        clang::ast_matchers::usingDecl(clang::ast_matchers::isExpansionInMainFile())
+            .bind("structure_selection"),
+        &structure);
+    finder.addMatcher(
+        clang::ast_matchers::namespaceAliasDecl(clang::ast_matchers::isExpansionInMainFile())
+            .bind("structure_shortcut"),
+        &structure);
+    finder.addMatcher(
+        clang::ast_matchers::tagDecl(clang::ast_matchers::isExpansionInMainFile())
+            .bind("structure_record"),
+        &structure);
   }
 
   auto HandleTranslationUnit(clang::ASTContext& context) -> void override {
@@ -271,21 +242,7 @@ class AnalysisConsumer : public clang::ASTConsumer {
     Directives::collect(path, source, context, replacements, report);
     callbacks.collect(path, source, context, replacements, report);
 
-    const std::size_t declarations = records.size();
-    bool private_header = false;
-    if (header) {
-      clang::IdentifierInfo* marker = preprocessor.getIdentifierInfo("TOOLCHAIN_PRIVATE_HEADER");
-      const clang::MacroDefinition definition = preprocessor.getMacroDefinition(marker);
-      const clang::MacroInfo* macro = definition.getMacroInfo();
-      private_header = macro != nullptr &&
-                       context.getSourceManager().isWrittenInMainFile(macro->getDefinitionLoc());
-    }
-
-    if (header && !private_header && declarations != 1) {
-      report.add(
-          path, "header must define one top-level class or struct; found " +
-                    std::to_string(declarations));
-    }
+    structure.collect(path, context, preprocessor, report);
   }
 
  private:
@@ -293,7 +250,7 @@ class AnalysisConsumer : public clang::ASTConsumer {
   clang::tooling::Replacements& replacements;
   const std::string& source;
   std::string path;
-  HeaderRecords records;
+  Structure structure;
   Aliases aliases;
   Initializers initializers;
   Conditions conditions;
@@ -305,7 +262,6 @@ class AnalysisConsumer : public clang::ASTConsumer {
   Paragraphs paragraphs;
   clang::tooling::Transformer friend_rule;
   clang::ast_matchers::MatchFinder finder;
-  bool header;
   clang::Preprocessor& preprocessor;
   unsigned header_budget_ms;
   const std::chrono::steady_clock::time_point parse_started = std::chrono::steady_clock::now();
@@ -318,20 +274,19 @@ class AnalysisAction : public clang::ASTFrontendAction {
       clang::tooling::Replacements& edits,
       const std::string& source,
       std::string file,
-      bool is_header,
       unsigned header_budget_ms)
       : report(destination),
         replacements(edits),
         source(source),
         path(std::move(file)),
-        header(is_header),
         header_budget_ms(header_budget_ms) {}
 
   auto CreateASTConsumer(clang::CompilerInstance& compiler, llvm::StringRef)
       -> std::unique_ptr<clang::ASTConsumer> override {
     Memory::observe(compiler.getPreprocessor(), report);
+    Structure::observe(compiler.getPreprocessor(), path, source, report);
     return std::make_unique<AnalysisConsumer>(
-        report, replacements, source, path, header, compiler.getPreprocessor(), header_budget_ms);
+        report, replacements, source, path, compiler.getPreprocessor(), header_budget_ms);
   }
 
  private:
@@ -339,7 +294,6 @@ class AnalysisAction : public clang::ASTFrontendAction {
   clang::tooling::Replacements& replacements;
   const std::string& source;
   std::string path;
-  bool header;
   unsigned header_budget_ms;
 };
 
@@ -350,7 +304,6 @@ auto Analysis::run(
     std::string& rewritten,
     Report& report,
     unsigned header_budget_ms) -> bool {
-  const bool header = path.ends_with(".hpp");
   clang::tooling::Replacements replacements;
   llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> files(
       llvm::vfs::createPhysicalFileSystem().release());
@@ -370,8 +323,7 @@ auto Analysis::run(
   auto overlay = llvm::makeIntrusiveRefCnt<llvm::vfs::OverlayFileSystem>(files);
   overlay->pushOverlay(input);
   const bool parsed = clang::tooling::runToolOnCodeWithArgs(
-      std::make_unique<AnalysisAction>(
-          report, replacements, source, path, header, header_budget_ms),
+      std::make_unique<AnalysisAction>(report, replacements, source, path, header_budget_ms),
       source, overlay, compiler_arguments, path);
   if (!parsed) {
     return false;

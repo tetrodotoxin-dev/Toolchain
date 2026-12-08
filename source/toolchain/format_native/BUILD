@@ -38,6 +38,8 @@ _ANALYSIS_SOURCES = [
     "pch.hpp",
     "returns.cpp",
     "returns.hpp",
+    "structure.cpp",
+    "structure.hpp",
     "types.cpp",
     "types.hpp",
 ]
@@ -65,21 +67,30 @@ cc_library(
     target_compatible_with = ["@platforms//os:windows"],
 )
 
-cc_binary(
-    name = "format_native",
+cc_library(
+    name = "frontend",
     srcs = glob(
         ["*.cpp", "*.hpp"],
-        exclude = _ANALYSIS_SOURCES + _ANALYSIS_HEADERS + ["pch.cpp"],
+        exclude = _ANALYSIS_SOURCES + _ANALYSIS_HEADERS + ["pch.cpp", "main.cpp"],
     ),
     deps = [":analysis"],
     includes = ["../.."],
     copts = ["/imsvc" + LLVM_DEVELOPMENT + "/include", "/MT"],
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
+cc_binary(
+    name = "format_native",
+    srcs = ["main.cpp"],
+    deps = [":frontend"],
+    copts = ["/MT"],
     linkopts = [
         "/LIBPATH:" + LLVM_DEVELOPMENT + "/lib",
         "ntdll.lib",
         "version.lib",
     ] + LLVM_LIBRARIES,
     data = [
+        "//:_format_commands",
         "//source/bazel:rules/.clang-format",
         "@llvm_development//:files",
     ],

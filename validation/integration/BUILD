@@ -4,6 +4,7 @@ load("//source/bazel:package.bzl", "package_release")
 load(":components.bzl", "component_headers")
 load(":runner.bzl", "check", "runner")
 load(":validation_data.bzl", "validation_data")
+load("//source/bazel:rules/compilation.bzl", "compilation_database")
 
 package(default_visibility = ["//:__pkg__"])
 
@@ -136,6 +137,24 @@ check(
     srcs = ["format_native.py"],
     args = [".bin/bin/$(rootpath //:format_native)"],
     data = ["//:format_native", "//source/bazel:rules/.clang-format"],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
+compilation_database(
+    name = "format_commands_fixture",
+    testonly = True,
+    targets = ["//validation/data:compilation_fixture"],
+)
+
+check(
+    name = "format_native_structure",
+    srcs = ["format_native_structure.py"],
+    args = [
+        ".bin/bin/$(rootpath //:format_native)",
+        ".bin/bin/$(rootpath :format_commands_fixture)",
+    ],
+    data = ["//:format_native", ":format_commands_fixture"],
     tags = ["manual"],
     target_compatible_with = ["@platforms//os:windows"],
 )

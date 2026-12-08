@@ -17,6 +17,7 @@ class Ownership {
   explicit Ownership(const std::string& path);
   auto matches(const char* project, const char* relative) const -> bool;
   auto native_formatter() const -> bool;
+  auto get_relative() const -> const std::string&;
   auto verify(const std::string& path, const std::string& source, Report& report) const -> bool;
 
  private:
