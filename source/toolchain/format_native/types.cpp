@@ -3,6 +3,7 @@
 
 #include "toolchain/format_native/types.hpp"
 
+#include "toolchain/format_native/ownership.hpp"
 #include "toolchain/format_native/pch.hpp"
 
 #include <string>
@@ -19,11 +20,10 @@ struct NumericName {
 };
 
 static constexpr NumericName names[] = {
-  {"int8_t", "S8", 8, true},      {"int16_t", "S16", 16, true},
-  {"int32_t", "S32", 32, true},   {"int64_t", "S64", 64, true},
-  {"uint8_t", "U8", 8, false},    {"uint16_t", "U16", 16, false},
-  {"uint32_t", "U32", 32, false}, {"uint64_t", "U64", 64, false},
-  {"", "R32", 32, false, true},   {"", "R64", 64, false, true},
+  {"int8_t", "S8", 8, true},      {"int16_t", "S16", 16, true},   {"int32_t", "S32", 32, true},
+  {"int64_t", "S64", 64, true},   {"uint8_t", "U8", 8, false},    {"uint16_t", "U16", 16, false},
+  {"uint32_t", "U32", 32, false}, {"uint64_t", "U64", 64, false}, {"", "R32", 32, false, true},
+  {"", "R64", 64, false, true},
 };
 
 static auto matches_type(
@@ -44,8 +44,7 @@ static auto matches_type(
     return false;
   }
 
-  return name.signed_value ? value->isSignedIntegerType()
-                           : value->isUnsignedIntegerType();
+  return name.signed_value ? value->isSignedIntegerType() : value->isUnsignedIntegerType();
 }
 
 static auto project_for_builtin(clang::BuiltinType::Kind kind) -> const char* {
@@ -79,33 +78,28 @@ static auto project_for_builtin(clang::BuiltinType::Kind kind) -> const char* {
   }
 }
 
-static auto location_of(
-    const clang::SourceManager& sources,
-    clang::SourceLocation location) -> std::string {
+static auto location_of(const clang::SourceManager& sources, clang::SourceLocation location)
+    -> std::string {
   const clang::PresumedLoc presumed = sources.getPresumedLoc(location);
   if (!presumed.isValid()) {
     return "<unknown>";
   }
 
-  return std::string(presumed.getFilename()) + ":" +
-         std::to_string(presumed.getLine());
+  return std::string(presumed.getFilename()) + ":" + std::to_string(presumed.getLine());
 }
 
-auto Types::run(const clang::ast_matchers::MatchFinder::MatchResult& match)
-    -> void {
+auto Types::run(const clang::ast_matchers::MatchFinder::MatchResult& match) -> void {
   const auto* use = match.Nodes.getNodeAs<clang::TypeLoc>("integer_use");
   if (use != nullptr) {
     uses.push_back(*use);
   }
 
-  const auto* declaration =
-      match.Nodes.getNodeAs<clang::TypedefNameDecl>("project_integer");
+  const auto* declaration = match.Nodes.getNodeAs<clang::TypedefNameDecl>("project_integer");
   if (declaration != nullptr) {
     declarations.push_back(declaration);
   }
 
-  const auto* alias =
-      match.Nodes.getNodeAs<clang::TypedefNameDecl>("alias_definition");
+  const auto* alias = match.Nodes.getNodeAs<clang::TypedefNameDecl>("alias_definition");
   if (alias != nullptr) {
     aliases.push_back(alias);
   }
@@ -118,9 +112,9 @@ auto Types::collect(
     clang::tooling::Replacements& replacements,
     Report& report) const -> void {
   const llvm::StringRef location(path);
-  const bool scalar_owner =
-      location.ends_with("/source/toolchain/toolchain.hpp") ||
-      location.ends_with("\\source\\toolchain\\toolchain.hpp");
+  const Ownership owner(path);
+  const bool scalar_owner = owner.matches("toolchain", "source/toolchain/toolchain.hpp") ||
+                            owner.matches("toolchain", "source/toolchain/toolchain.h");
   if (scalar_owner) {
     return;
   }
@@ -140,8 +134,7 @@ auto Types::collect(
     if (alias_type != nullptr) {
       const clang::TypedefNameDecl* declaration = alias_type->getDecl();
       for (const NumericName& candidate : names) {
-        const bool named =
-            declaration->getName() == llvm::StringRef(candidate.standard);
+        const bool named = declaration->getName() == llvm::StringRef(candidate.standard);
         if (!named) {
           continue;
         }
@@ -210,8 +203,7 @@ auto Types::collect(
 
     const clang::CharSourceRange range =
         clang::CharSourceRange::getTokenRange(use.getSourceRange());
-    const llvm::StringRef spelling =
-        clang::Lexer::getSourceText(range, sources, language);
+    const llvm::StringRef spelling = clang::Lexer::getSourceText(range, sources, language);
     const bool empty = spelling.empty();
     const bool block_comment = spelling.contains("/*");
     const bool line_comment = spelling.contains("//");
@@ -220,8 +212,7 @@ auto Types::collect(
     }
 
     const unsigned finish = sources.getFileOffset(
-        clang::Lexer::getLocForEndOfToken(
-            use.getEndLoc(), 0, sources, language));
+        clang::Lexer::getLocForEndOfToken(use.getEndLoc(), 0, sources, language));
     if (finish <= start) {
       continue;
     }
@@ -231,8 +222,7 @@ auto Types::collect(
     }
 
     llvm::Error failure = replacements.add(
-        clang::tooling::Replacement(
-            path, start, finish - start, mapping->project));
+        clang::tooling::Replacement(path, start, finish - start, mapping->project));
     if (failure) {
       report.add(
           location_of(sources, use.getBeginLoc()),

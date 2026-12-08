@@ -12,7 +12,7 @@ namespace Toolchain::FormatNative {
 
 // Analysis parses one source file with its compiler arguments. Policy findings
 // enter the report separately from the compiler's syntax diagnostics.
-// Rewrites use that single parse; the repository build validates their output.
+// A single parse produces the rewrites. The repository build validates their output.
 class Analysis {
  public:
   static auto run(
@@ -20,7 +20,8 @@ class Analysis {
       const std::string& source,
       const std::vector<std::string>& compiler_arguments,
       std::string& rewritten,
-      Report& report) -> bool;
+      Report& report,
+      unsigned header_budget_ms) -> bool;
 };
 
 }  // namespace Toolchain::FormatNative

@@ -10,7 +10,7 @@ using namespace Toolchain::FormatNative;
 
 static auto selected_source(const std::filesystem::path& path) -> bool {
   const auto extension = path.extension();
-  return extension == ".cpp" || extension == ".hpp";
+  return extension == ".cpp" || extension == ".hpp" || extension == ".c" || extension == ".h";
 }
 
 static auto generated_directory(const std::filesystem::path& path) -> bool {
@@ -33,12 +33,11 @@ auto Selection::gather(
 
       if (std::filesystem::is_regular_file(path)) {
         if (!selected_source(path)) {
-          error = "Expected a .cpp or .hpp source: " + name;
+          error = "Expected a .c, .h, .cpp or .hpp source: " + name;
           return false;
         }
 
-        unique.insert(
-            std::filesystem::absolute(path).lexically_normal().string());
+        unique.insert(std::filesystem::absolute(path).lexically_normal().string());
         continue;
       }
 
@@ -61,10 +60,7 @@ auto Selection::gather(
           const bool regular = entry.is_regular_file();
           const bool selected = selected_source(entry.path());
           if (regular && selected) {
-            unique.insert(
-                std::filesystem::absolute(entry.path())
-                    .lexically_normal()
-                    .string());
+            unique.insert(std::filesystem::absolute(entry.path()).lexically_normal().string());
           }
         }
 

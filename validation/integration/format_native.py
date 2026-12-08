@@ -3,6 +3,7 @@
 """Exercise native source rewrites and diagnostics on independent files."""
 
 from pathlib import Path
+import json
 import subprocess
 import sys
 import tempfile
@@ -22,6 +23,91 @@ def run(formatter, path, *options, expected=0):
 def main(formatter):
     with tempfile.TemporaryDirectory(prefix="tetro-native-format-") as temporary:
         root = Path(temporary)
+
+        database = root / "database"
+        database.mkdir()
+        (database / "include").mkdir()
+        (database / "include" / "value.h").write_text("struct Value {};\n", encoding="utf-8")
+        first = database / "first.cpp"
+        second = database / "second.cpp"
+        first.write_text('#include "value.h"\nstatic_assert(SELECTED == 1);\n', encoding="utf-8")
+        second.write_text('#include "value.h"\nstatic_assert(SELECTED == 2);\n', encoding="utf-8")
+        (database / "first.rsp").write_text('-std=c++23 -Iinclude -DSELECTED=1 -c first.cpp -o first.obj', encoding="utf-8")
+        (database / "compile_commands.json").write_text(json.dumps([
+            {"directory": str(database), "file": str(first), "arguments": ["clang++", "@first.rsp"]},
+            {"directory": str(database), "file": str(second), "arguments": ["clang-cl.exe", "/std:c++latest", "/Iinclude", "/DSELECTED=2", "/c", str(second), "/Fosecond.obj"]},
+        ]), encoding="utf-8")
+        for options in [[], ["--check"]]:
+            result = subprocess.run(
+                [str(formatter), *options, "--compile-commands", str(database), str(first), str(second)],
+                capture_output=True, text=True, encoding="utf-8",
+            )
+            assert result.returncode == 0, result.stdout + result.stderr
+        inherited = database / "first.hpp"
+        inherited.write_text('#include "value.h"\nstatic_assert(SELECTED == 1);\nstruct Header {};\n', encoding="utf-8")
+        result = subprocess.run([str(formatter), "--compile-commands", str(database), str(inherited)], capture_output=True, text=True)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert not (database / "first.obj").exists()
+        assert not (database / "second.obj").exists()
+
+        c_source = root / "native.c"
+        c_source.write_text("typedef int S32;\nint use(int value) { return value; }\n", encoding="utf-8")
+        fusion = root / "fusion.h"
+        fusion.write_text(
+            "#ifndef FUSION_H\n#define FUSION_H\ntypedef int S32;\n"
+            "#ifdef __cplusplus\nclass Value { public: int get() const { return 1; } };\n"
+            "#else\nstruct first { int value; }; struct second { int value; };\n#endif\n#endif\n",
+            encoding="utf-8",
+        )
+        for source in [c_source, fusion]:
+            for options in [[], ["--check"]]:
+                result = subprocess.run([str(formatter), *options, str(source)], capture_output=True, text=True)
+                assert result.returncode == 0, result.stdout + result.stderr
+        assert "S32 use(S32 value)" in c_source.read_text(encoding="utf-8")
+        run(formatter, fusion)
+        run(formatter, fusion, "--check")
+        assert "auto get() const -> S32" in fusion.read_text(encoding="utf-8")
+        abi = root / "abi.h"
+        abi.write_text("typedef struct record { int count; } record;\n", encoding="utf-8")
+        run(formatter, abi)
+        assert "typedef struct record" in abi.read_text(encoding="utf-8")
+        run(formatter, abi, "--check")
+
+        results = root / "returns.cpp"
+        results.write_text(
+            "using S32 = int;\nnamespace Module { struct Value {}; }\n"
+            "struct Query { const int* pointer() const & noexcept; "
+            "int value() const noexcept(true); bool operator==(const Query&) const; };\n"
+            "template<class T> int count(T value) noexcept(noexcept(value.size()));\n"
+            "extern \"C\" int native(int);\n"
+            "Module::Value make() { return {}; }\n",
+            encoding="utf-8",
+        )
+        run(formatter, results)
+        expanded = results.read_text(encoding="utf-8")
+        assert "auto pointer() const& noexcept -> const S32*;" in expanded, expanded
+        assert "auto value() const noexcept(true) -> S32;" in expanded, expanded
+        assert "auto operator==(const Query&) const -> bool;" in expanded, expanded
+        assert "auto count(T value) noexcept(noexcept(value.size())) -> S32;" in expanded, expanded
+        assert 'extern "C" S32 native(S32);' in expanded, expanded
+        assert "auto make() -> Module::Value" in expanded, expanded
+        run(formatter, results, "--check")
+
+        heavy = root / "heavy.hpp"
+        heavy.write_text("struct Heavy {\n" + "".join(f"int field_{index};\n" for index in range(6000)) + "};\n", encoding="utf-8")
+        wrapper = root / "wrapper.hpp"
+        wrapper.write_text('#include "heavy.hpp"\nstruct Wrapper {};\n', encoding="utf-8")
+        diagnostic = run(formatter, wrapper, "--dry-run", "--header-budget-ms", "1", expected=1)
+        assert "header parsing took" in diagnostic and "transitive headers" in diagnostic, diagnostic
+        implementation = root / "implementation.cpp"
+        implementation.write_text('#include "heavy.hpp"\n', encoding="utf-8")
+        run(formatter, implementation, "--header-budget-ms", "1")
+        run(formatter, implementation, "--check", "--header-budget-ms", "1")
+        result = subprocess.run([str(formatter), str(wrapper), "--", "-std=c++23", "-include-pch", "missing.pch"], capture_output=True, text=True)
+        assert result.returncode == 2 and "Header timing requires source includes" in result.stderr, result.stdout + result.stderr
+
+        result = subprocess.run([str(formatter), str(wrapper), "--", "--driver-mode=cl", "/std:c++latest", "/TP", "/Yumissing.hpp", "/Fpmissing.pch"], capture_output=True, text=True)
+        assert result.returncode == 0, result.stdout + result.stderr
 
         paragraphs = root / "paragraphs.cpp"
         paragraphs.write_text(
@@ -89,9 +175,43 @@ def main(formatter):
         run(formatter, constructor)
         expanded = constructor.read_text(encoding="utf-8")
         assert "} data;" in expanded, expanded
-        assert "data{1} {}" in expanded, expanded
-        assert "data{count} {" in expanded, expanded
+        assert "data(1) {}" in expanded, expanded
+        assert "data(count) {" in expanded, expanded
         run(formatter, constructor, "--check")
+
+        objects = root / "objects.cpp"
+        objects.write_text(
+            "struct Value { Value(int, int); };\n"
+            "struct Record { int value; };\n"
+            "struct Owner { Record member; Owner() : member{1} {} };\n"
+            "void use() { Value object{1, 2}; Record record{3}; "
+            "int array[] = {1, 2}; Record literal = {.value = 1}; "
+            "(void)object; (void)record; (void)array; (void)literal; }\n",
+            encoding="utf-8",
+        )
+        run(formatter, objects)
+        expanded = objects.read_text(encoding="utf-8")
+        assert "Value object(1, 2);" in expanded, expanded
+        assert "Record record(3);" in expanded and "member(1)" in expanded, expanded
+        assert "{1, 2}" in expanded and "{.value = 1}" in expanded, expanded
+        run(formatter, objects, "--check")
+
+        members = root / "members.cpp"
+        members.write_text(
+            "using S32 = int; struct Value { Value(); Value(int); }; "
+            "struct Owner { int count{1}; Value member{}; int* pointer{}; }; "
+            "void use() { Value value{}; int count{}; int* pointer{}; "
+            "(void)value; (void)count; (void)pointer; }\n",
+            encoding="utf-8",
+        )
+        run(formatter, members)
+        expanded = members.read_text(encoding="utf-8")
+        assert "S32 count = S32(1);" in expanded, expanded
+        assert "Value member = Value();" in expanded, expanded
+        assert "Value value = Value();" in expanded, expanded
+        assert "S32 count = S32();" in expanded, expanded
+        assert "S32* pointer = nullptr;" in expanded, expanded
+        run(formatter, members, "--check")
 
         continuations = root / "continuations.cpp"
         continuations.write_text(
@@ -158,7 +278,7 @@ def main(formatter):
 
         comments = root / "comment_width.cpp"
         prose = "// " + " ".join(["readable"] * 10)
-        declaration = "void store_readable_qualified_names(const char* source, unsigned long long count) {}"
+        declaration = "auto store_readable_qualified_names(const char* source, unsigned long long count) -> void {}"
         assert 80 < len(prose) <= 100
         assert 80 < len(declaration) <= 100
         comments.write_text(prose + "\n" + declaration + "\n", encoding="utf-8")
@@ -222,7 +342,7 @@ def main(formatter):
         run(formatter, initializer)
         expanded = initializer.read_text(encoding="utf-8")
         assert "int scalar(42);" in expanded, expanded
-        assert "Value object{42};" in expanded, expanded
+        assert "Value object(42);" in expanded, expanded
 
         allowed = root / "queries.cpp"
         allowed.write_text(
@@ -499,7 +619,7 @@ def main(formatter):
         )
         run(formatter, builtins)
         expanded = builtins.read_text(encoding="utf-8")
-        assert "S32 use(U32 count, S64 offset)" in expanded, expanded
+        assert "auto use(U32 count, S64 offset) -> S32" in expanded, expanded
         assert "S16 small" in expanded, expanded
         assert "U8 byte" in expanded, expanded
         assert "U64 length" in expanded, expanded
@@ -515,6 +635,7 @@ def main(formatter):
         assert "using S32 = signed int;" in expanded, expanded
         run(formatter, builtins, "--check")
 
+        (root / "TETRO.project").write_text('{"name":"toolchain"}', encoding="utf-8")
         scalar_owner = root / "source/toolchain/toolchain.hpp"
         scalar_owner.parent.mkdir(parents=True)
         scalar_owner.write_text(
@@ -547,6 +668,62 @@ def main(formatter):
         assert diagnostic.count("wchar_t and its aliases") == 3, diagnostic
         assert diagnostic.count("__builtin_unreachable is forbidden") == 1, diagnostic
 
+        unsafe = root / "unsafe.cpp"
+        unsafe.write_text(
+            "namespace std { void unreachable(); }\n"
+            "struct Forward; struct Forward {};\n"
+            "struct State { mutable int count; };\n"
+            "void use() { auto callback = []() mutable {}; "
+            "auto text = L\"wide\"; auto character = L'x'; "
+            "(void)callback; (void)text; (void)character; std::unreachable(); "
+            "auto stop = std::unreachable; stop(); }\n",
+            encoding="utf-8",
+        )
+        diagnostic = run(formatter, unsafe, "--dry-run", expected=1)
+        assert diagnostic.count("wide literals are forbidden") == 2, diagnostic
+        assert diagnostic.count("mutable is forbidden") == 2, diagnostic
+        assert diagnostic.count("forward declarations are forbidden") == 1, diagnostic
+        assert diagnostic.count("__builtin_unreachable is forbidden") == 2, diagnostic
+        assumption = root / "assumption.cpp"
+        assumption.write_text("void use(bool ready) { __assume(ready); __assume(false); }\n", encoding="utf-8")
+        result = subprocess.run([str(formatter), "--dry-run", str(assumption), "--", "-std=c++23", "-fms-extensions"], capture_output=True, text=True)
+        assert result.returncode == 1 and result.stderr.count("__builtin_unreachable is forbidden") == 1, result.stdout + result.stderr
+
+        memory = root / "memory.cpp"
+        memory.write_text(
+            "extern \"C\" void* memcpy(void*, const void*, __SIZE_TYPE__);\n"
+            "extern \"C\" void* malloc(__SIZE_TYPE__);\n"
+            "void use(void* output, const void* input) { auto copy = memcpy; "
+            "copy(output, input, 1); auto block = malloc(1); "
+            "int* value = new int(1); delete value; (void)block; }\n",
+            encoding="utf-8",
+        )
+        diagnostic = run(formatter, memory, "--dry-run", expected=1)
+        assert diagnostic.count("raw byte operations belong") == 1, diagnostic
+        assert diagnostic.count("raw allocation belongs") == 3, diagnostic
+        c_memory = root / "memory.c"
+        c_memory.write_text('void* copy(void* output, const void* input) { return __builtin_memcpy(output, input, 1); }\n', encoding="utf-8")
+        result = subprocess.run([str(formatter), "--dry-run", str(c_memory)], capture_output=True, text=True)
+        assert result.returncode == 1 and "raw byte operations belong" in result.stderr, result.stdout + result.stderr
+        includes = root / "includes.cpp"
+        (root / "string.h").write_text("", encoding="utf-8")
+        includes.write_text('#define BYTES "string.h"\n#include BYTES\n', encoding="utf-8")
+        diagnostic = run(formatter, includes, "--dry-run", expected=1)
+        assert "<string.h> is forbidden" in diagnostic, diagnostic
+        owner = root / "owner"
+        (owner / "source/perimortem/memory/allocator").mkdir(parents=True)
+        (owner / "TETRO.project").write_text('{"name":"perimortem"}', encoding="utf-8")
+        global_allocator = owner / "source/perimortem/memory/allocator/global.cpp"
+        global_allocator.write_text('extern "C" void* malloc(__SIZE_TYPE__);\nvoid* allocate() { return malloc(1); }\n', encoding="utf-8")
+        run(formatter, global_allocator)
+        run(formatter, global_allocator, "--check")
+        data = owner / "source/perimortem/core/data.h"
+        data.parent.mkdir(parents=True)
+        original = "// Unreviewed foundational change\n"
+        data.write_text(original, encoding="utf-8")
+        diagnostic = run(formatter, data, expected=1)
+        assert "reviewed SHA-256" in diagnostic and data.read_text(encoding="utf-8") == original, diagnostic
+
         platform = root / "platform.hpp"
         platform.write_text(
             "using WCHAR = wchar_t;\n"
@@ -571,6 +748,23 @@ def main(formatter):
         )
         run(formatter, text)
         run(formatter, text, "--check")
+
+        aliases = root / "namespace_alias.cpp"
+        aliases.write_text(
+            "namespace Module { struct Value { using Associated = int; }; "
+            "using Short = Value; typedef Short Other; }\n"
+            "Module::Short first; Module::Other second; Module::Short::Associated child;\n"
+            "struct Record { int field; }; typedef struct Owned { int count; } Owned;\n"
+            "void use() { typedef Module::Value Local; Local value; (void)value; }\n",
+            encoding="utf-8",
+        )
+        run(formatter, aliases)
+        expanded = aliases.read_text(encoding="utf-8")
+        assert "using Short" not in expanded and "typedef Short" not in expanded, expanded
+        assert "typedef struct Owned" in expanded, expanded
+        assert "using Associated = int;" in expanded, expanded
+        assert "::Module::Value first;" in expanded and "::Module::Value second;" in expanded, expanded
+        run(formatter, aliases, "--check")
 
         pointer = root / "pointer.cpp"
         original = (

@@ -12,7 +12,7 @@
 namespace Toolchain::FormatNative {
 
 // Work gives each file its own parser, findings and replacement output. Workers
-// share only immutable compiler arguments and formatting style.
+// share only immutable compiler configurations and formatting style.
 class Work {
  public:
   struct Result {
@@ -23,10 +23,11 @@ class Work {
 
   static auto run(
       const std::vector<std::string>& files,
-      const std::vector<std::string>& compiler_arguments,
+      const std::vector<std::vector<std::string>>& compiler_arguments,
       const Layout& layout,
       bool dry_run,
-      unsigned jobs) -> std::vector<Result>;
+      unsigned jobs,
+      unsigned header_budget_ms) -> std::vector<Result>;
 };
 
 }  // namespace Toolchain::FormatNative

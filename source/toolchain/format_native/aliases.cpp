@@ -1,0 +1,165 @@
+// Tetrodotoxin Project
+// Copyright (c) 2023-present Matt Kaes and contributors
+
+#include "toolchain/format_native/aliases.hpp"
+
+#include <algorithm>
+#include <set>
+
+using namespace Toolchain::FormatNative;
+
+struct AliasEdits {
+  const clang::TypedefNameDecl* declaration;
+  std::string expanded;
+  unsigned first;
+  unsigned last;
+};
+
+static auto canonical_name(llvm::StringRef name) -> bool {
+  return name == "U8" || name == "U16" || name == "U32" || name == "U64" || name == "S8" ||
+         name == "S16" || name == "S32" || name == "S64" || name == "R32" || name == "R64" ||
+         name == "Count" || name == "CppSize" || name == "Bool" || name == "int8_t" ||
+         name == "int16_t" || name == "int32_t" || name == "int64_t" || name == "uint8_t" ||
+         name == "uint16_t" || name == "uint32_t" || name == "uint64_t";
+}
+
+auto Aliases::run(const clang::ast_matchers::MatchFinder::MatchResult& match) -> void {
+  const auto* declaration = match.Nodes.getNodeAs<clang::TypedefNameDecl>("alias_declaration");
+  if (declaration != nullptr) {
+    declarations.push_back(declaration);
+  }
+
+  const auto* use = match.Nodes.getNodeAs<clang::TypeLoc>("alias_use");
+  if (use != nullptr) {
+    uses.push_back(*use);
+  }
+}
+
+auto Aliases::collect(
+    const std::string& path,
+    const std::string& source,
+    const clang::ASTContext& context,
+    clang::tooling::Replacements& replacements,
+    Report& report) const -> void {
+  const auto& sources = context.getSourceManager();
+  const auto& language = context.getLangOpts();
+  std::vector<AliasEdits> targets;
+  std::set<unsigned> seen;
+  for (const clang::TypedefNameDecl* declaration : declarations) {
+    const auto* owner = declaration->getDeclContext();
+    const bool associated = owner->isRecord() && declaration->getAccess() == clang::AS_public;
+    const bool c_contract = path.ends_with(".h") && !owner->isFunctionOrMethod();
+    const bool scalar = canonical_name(declaration->getName());
+    const auto* alias_template = llvm::dyn_cast<clang::TypeAliasDecl>(declaration);
+    const bool generic =
+        alias_template != nullptr && alias_template->getDescribedAliasTemplate() != nullptr;
+    if (associated || c_contract || scalar || generic) {
+      continue;
+    }
+
+    const auto location = declaration->getBeginLoc();
+    if (!seen.insert(location.getRawEncoding()).second) {
+      continue;
+    }
+
+    const auto type = declaration->getUnderlyingType();
+    const bool complex = type.isConstQualified() || type.isVolatileQualified() ||
+                         type->isPointerType() || type->isReferenceType() || type->isArrayType() ||
+                         type->isFunctionType() || type->isMemberPointerType() ||
+                         type->isDependentType();
+    if (location.isMacroID() || complex) {
+      report.add(sources.getFilename(location).str(), "alias requires manual review");
+      continue;
+    }
+
+    const unsigned first = sources.getFileOffset(location);
+    auto end = clang::Lexer::findLocationAfterToken(
+        declaration->getEndLoc(), clang::tok::semi, sources, language, false);
+    if (end.isInvalid()) {
+      continue;
+    }
+
+    const unsigned last = sources.getFileOffset(end);
+    const auto* record = type->getAsTagDecl();
+    if (record != nullptr && sources.isWrittenInMainFile(record->getBeginLoc())) {
+      const unsigned definition = sources.getFileOffset(record->getBeginLoc());
+      if (first <= definition && definition < last) {
+        continue;
+      }
+    }
+
+    const auto spelling = llvm::StringRef(source).slice(first, last);
+    if (spelling.contains("//") || spelling.contains("/*")) {
+      report.add(sources.getFilename(location).str(), "alias comments require manual review");
+      continue;
+    }
+
+    const std::string expanded = clang::TypeName::getFullyQualifiedName(
+        type.getDesugaredType(context), context, context.getPrintingPolicy(), true);
+    targets.push_back({declaration, expanded, first, last});
+  }
+
+  clang::tooling::Replacements pending = replacements;
+  std::set<std::pair<unsigned, unsigned>> replaced;
+  for (const auto& target : targets) {
+    for (const clang::TypeLoc& use : uses) {
+      const auto* alias = use.getType()->getAs<clang::TypedefType>();
+      if (alias == nullptr || alias->getDecl() != target.declaration) {
+        continue;
+      }
+
+      const auto location = use.getAs<clang::TypedefTypeLoc>();
+      if (!location) {
+        continue;
+      }
+
+      const auto range = location.getSourceRange();
+      if (range.getBegin().isMacroID() || range.getEnd().isMacroID()) {
+        report.add(path, "alias requires manual review");
+        return;
+      }
+
+      const unsigned first = sources.getFileOffset(range.getBegin());
+      const unsigned last = sources.getFileOffset(
+          clang::Lexer::getLocForEndOfToken(range.getEnd(), 0, sources, language));
+      const auto erased = [&](const AliasEdits& value) {
+        return value.first <= first && last <= value.last;
+      };
+      if (std::any_of(targets.begin(), targets.end(), erased)) {
+        continue;
+      }
+
+      // Clang visits typedefs inside qualified names as well as at their uses.
+      // Rewriting the same source range twice would create overlapping edits.
+      bool covered = false;
+      for (const auto& existing : replaced) {
+        if (existing.first <= first && last <= existing.second) {
+          covered = true;
+          break;
+        }
+      }
+
+      if (covered) {
+        continue;
+      }
+
+      llvm::Error failure =
+          pending.add(clang::tooling::Replacement(path, first, last - first, target.expanded));
+      if (failure) {
+        report.add(path, "alias rewrite failed: " + llvm::toString(std::move(failure)));
+        return;
+      }
+
+      replaced.emplace(first, last);
+    }
+
+    llvm::Error failure = pending.add(
+        clang::tooling::Replacement(path, target.first, target.last - target.first, ""));
+    if (failure) {
+      report.add(path, "alias rewrite failed: " + llvm::toString(std::move(failure)));
+      return;
+    }
+  }
+
+  replacements = std::move(pending);
+}

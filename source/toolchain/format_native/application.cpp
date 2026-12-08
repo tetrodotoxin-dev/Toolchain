@@ -3,6 +3,7 @@
 
 #include "toolchain/format_native/application.hpp"
 
+#include "toolchain/format_native/commands.hpp"
 #include "toolchain/format_native/layout.hpp"
 #include "toolchain/format_native/selection.hpp"
 #include "toolchain/format_native/work.hpp"
@@ -20,7 +21,8 @@ using namespace Toolchain::FormatNative;
 
 static auto usage() -> void {
   std::cout << "Usage: format_native [--check] [--dry-run] [--jobs N] "
-               "[--style FILE] FILE_OR_DIRECTORY... [-- COMPILER_ARGS...]\n";
+               "[--style FILE] [--compile-commands DIRECTORY] [--header-budget-ms N] "
+               "FILE_OR_DIRECTORY... [-- COMPILER_ARGS...]\n";
 }
 
 auto Application::run(int count, const char* arguments[]) -> int {
@@ -28,8 +30,10 @@ auto Application::run(int count, const char* arguments[]) -> int {
   std::vector<std::string> requested;
   std::vector<std::string> compiler_arguments;
   std::string configuration = "source/bazel/rules/.clang-format";
+  std::string database;
   const unsigned capacity = std::thread::hardware_concurrency();
   unsigned jobs = std::min(4u, capacity == 0 ? 1u : capacity);
+  unsigned header_budget_ms = 200;
   bool check = false;
   bool dry_run = false;
   bool compiler_section = false;
@@ -55,13 +59,24 @@ auto Application::run(int count, const char* arguments[]) -> int {
       dry_run = true;
     } else if (argument == "--style" && index + 1 < count) {
       configuration = arguments[++index];
+    } else if (argument == "--compile-commands" && index + 1 < count) {
+      database = arguments[++index];
+    } else if (argument == "--header-budget-ms" && index + 1 < count) {
+      const std::string requested_budget(arguments[++index]);
+      const auto parsed = std::from_chars(
+          requested_budget.data(), requested_budget.data() + requested_budget.size(),
+          header_budget_ms);
+      if (parsed.ec != std::errc() ||
+          parsed.ptr != requested_budget.data() + requested_budget.size() ||
+          header_budget_ms == 0) {
+        std::cerr << "Expected a positive header budget in milliseconds\n";
+        return 2;
+      }
     } else if (argument == "--jobs" && index + 1 < count) {
       const std::string requested_jobs(arguments[++index]);
       const auto parsed = std::from_chars(
-          requested_jobs.data(), requested_jobs.data() + requested_jobs.size(),
-          jobs);
-      const bool complete =
-          parsed.ptr == requested_jobs.data() + requested_jobs.size();
+          requested_jobs.data(), requested_jobs.data() + requested_jobs.size(), jobs);
+      const bool complete = parsed.ptr == requested_jobs.data() + requested_jobs.size();
       const bool valid_number = parsed.ec == std::errc();
       if (!valid_number || !complete || jobs == 0) {
         std::cerr << "Expected a positive worker count after --jobs\n";
@@ -81,8 +96,7 @@ auto Application::run(int count, const char* arguments[]) -> int {
   }
 
   if (!std::filesystem::is_regular_file(configuration)) {
-    std::cerr << "Formatting configuration is unavailable: " << configuration
-              << '\n';
+    std::cerr << "Formatting configuration is unavailable: " << configuration << '\n';
     return 2;
   }
 
@@ -94,7 +108,7 @@ auto Application::run(int count, const char* arguments[]) -> int {
   }
 
   if (files.empty()) {
-    std::cerr << "No .cpp or .hpp files were selected\n";
+    std::cerr << "No .c, .h, .cpp or .hpp files were selected\n";
     return 2;
   }
 
@@ -104,12 +118,13 @@ auto Application::run(int count, const char* arguments[]) -> int {
     return 2;
   }
 
-  if (compiler_arguments.empty()) {
-    compiler_arguments = {"-std=c++23", "-xc++"};
+  std::vector<std::vector<std::string>> commands;
+  if (!Commands::load(database, files, compiler_arguments, commands, error)) {
+    std::cerr << error << '\n';
+    return 2;
   }
 
-  const auto results =
-      Work::run(files, compiler_arguments, layout, dry_run, jobs);
+  const auto results = Work::run(files, commands, layout, dry_run, jobs, header_budget_ms);
   std::size_t changed = 0;
   std::size_t failed = 0;
   std::size_t findings = 0;
@@ -125,7 +140,7 @@ auto Application::run(int count, const char* arguments[]) -> int {
   const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
       std::chrono::steady_clock::now() - started);
   std::cout << "Native format: " << files.size() << " files, " << changed
-            << (dry_run ? " differ, " : " formatted, ") << findings
-            << " findings, " << elapsed.count() << " ms\n";
+            << (dry_run ? " differ, " : " formatted, ") << findings << " findings, "
+            << elapsed.count() << " ms\n";
   return findings == 0 && failed == 0 ? 0 : 1;
 }

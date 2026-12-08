@@ -8,6 +8,7 @@
 #include "llvm/Support/raw_ostream.h"
 #include "toolchain/format_native/analysis.hpp"
 #include "toolchain/format_native/header.hpp"
+#include "toolchain/format_native/ownership.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -24,13 +25,11 @@ static auto read_file(const std::string& path, std::string& source) -> bool {
     return false;
   }
 
-  source.assign(
-      std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+  source.assign(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
   return !stream.bad();
 }
 
-static auto write_file(const std::string& path, const std::string& source)
-    -> bool {
+static auto write_file(const std::string& path, const std::string& source) -> bool {
   // Keep the original source intact until the complete replacement is ready.
   auto temporary = llvm::sys::fs::TempFile::create(path + ".%%%%%%.tmp");
   if (!temporary) {
@@ -62,11 +61,18 @@ static auto process(
     const std::string& path,
     const std::vector<std::string>& compiler_arguments,
     const Layout& layout,
-    bool dry_run) -> Work::Result {
+    bool dry_run,
+    unsigned header_budget_ms) -> Work::Result {
   Work::Result result;
   std::string source;
   if (!read_file(path, source)) {
     result.report.add(path, "cannot read source");
+    result.failed = true;
+    return result;
+  }
+
+  const Ownership owner(path);
+  if (!owner.verify(path, source, result.report)) {
     result.failed = true;
     return result;
   }
@@ -80,8 +86,8 @@ static auto process(
 
   std::string rewritten;
   if (!Analysis::run(
-          path, headed, compiler_arguments, rewritten, result.report)) {
-    result.report.add(path, "C++ analysis failed");
+          path, headed, compiler_arguments, rewritten, result.report, header_budget_ms)) {
+    result.report.add(path, "source analysis failed");
     result.failed = true;
     return result;
   }
@@ -95,6 +101,11 @@ static auto process(
   }
 
   if (formatted == source) {
+    return result;
+  }
+
+  if (!owner.verify(path, formatted, result.report)) {
+    result.failed = true;
     return result;
   }
 
@@ -112,14 +123,14 @@ static auto process(
 
 auto Work::run(
     const std::vector<std::string>& files,
-    const std::vector<std::string>& compiler_arguments,
+    const std::vector<std::vector<std::string>>& compiler_arguments,
     const Layout& layout,
     bool dry_run,
-    unsigned jobs) -> std::vector<Result> {
+    unsigned jobs,
+    unsigned header_budget_ms) -> std::vector<Result> {
   std::vector<Result> results(files.size());
   std::atomic_size_t next = 0;
-  const std::size_t workers =
-      std::min(files.size(), std::max(std::size_t(jobs), std::size_t(1)));
+  const std::size_t workers = std::min(files.size(), std::max(std::size_t(jobs), std::size_t(1)));
 
   auto worker = [&]() {
     while (true) {
@@ -129,7 +140,7 @@ auto Work::run(
       }
 
       results[index] =
-          process(files[index], compiler_arguments, layout, dry_run);
+          process(files[index], compiler_arguments[index], layout, dry_run, header_budget_ms);
     }
   };
 

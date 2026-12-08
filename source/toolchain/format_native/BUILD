@@ -15,10 +15,44 @@ formatter_pch(
     target_compatible_with = ["@platforms//os:windows"],
 )
 
+_ANALYSIS_SOURCES = [
+    "aliases.cpp",
+    "aliases.hpp",
+    "analysis.cpp",
+    "callbacks.cpp",
+    "callbacks.hpp",
+    "commands.cpp",
+    "conditions.cpp",
+    "conditions.hpp",
+    "directives.cpp",
+    "directives.hpp",
+    "forbidden.cpp",
+    "forbidden.hpp",
+    "initializers.cpp",
+    "initializers.hpp",
+    "memory.cpp",
+    "memory.hpp",
+    "ownership.cpp",
+    "paragraphs.cpp",
+    "paragraphs.hpp",
+    "pch.hpp",
+    "returns.cpp",
+    "returns.hpp",
+    "types.cpp",
+    "types.hpp",
+]
+
+_ANALYSIS_HEADERS = [
+    "analysis.hpp",
+    "commands.hpp",
+    "ownership.hpp",
+    "report.hpp",
+]
+
 cc_library(
     name = "analysis",
-    srcs = ["analysis.cpp", "callbacks.cpp", "callbacks.hpp", "conditions.cpp", "conditions.hpp", "directives.cpp", "directives.hpp", "forbidden.cpp", "forbidden.hpp", "paragraphs.cpp", "paragraphs.hpp", "pch.hpp", "types.cpp", "types.hpp"],
-    hdrs = ["analysis.hpp", "report.hpp"],
+    srcs = _ANALYSIS_SOURCES,
+    hdrs = _ANALYSIS_HEADERS,
     includes = ["../.."],
     copts = [
         "/imsvc" + LLVM_DEVELOPMENT + "/include",
@@ -33,25 +67,10 @@ cc_library(
 
 cc_binary(
     name = "format_native",
-    srcs = glob(["*.cpp", "*.hpp"], exclude = [
-        "analysis.cpp",
-        "analysis.hpp",
-        "callbacks.cpp",
-        "callbacks.hpp",
-        "conditions.cpp",
-        "conditions.hpp",
-        "directives.cpp",
-        "directives.hpp",
-        "forbidden.cpp",
-        "forbidden.hpp",
-        "paragraphs.cpp",
-        "paragraphs.hpp",
-        "types.cpp",
-        "types.hpp",
-        "report.hpp",
-        "pch.cpp",
-        "pch.hpp",
-    ]),
+    srcs = glob(
+        ["*.cpp", "*.hpp"],
+        exclude = _ANALYSIS_SOURCES + _ANALYSIS_HEADERS + ["pch.cpp"],
+    ),
     deps = [":analysis"],
     includes = ["../.."],
     copts = ["/imsvc" + LLVM_DEVELOPMENT + "/include", "/MT"],
