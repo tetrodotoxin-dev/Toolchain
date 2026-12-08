@@ -295,6 +295,46 @@ def main(formatter):
         assert "visit(visitor);" in expanded, expanded
         run(formatter, parameter, "--check")
 
+        constructor_callback = root / "constructor_callback.cpp"
+        constructor_callback.write_text(
+            "struct Bytes { explicit Bytes(int (*generator)(int)); };\n"
+            "template<class T> struct Range { "
+            "template<class F> explicit Range(F generator) {} };\n"
+            "void use() { Bytes bytes([](int index) { return index; }); }\n"
+            "void generic() { Range<int> range([](int value) { return value; }); }\n",
+            encoding="utf-8",
+        )
+        run(formatter, constructor_callback)
+        expanded = constructor_callback.read_text(encoding="utf-8")
+        assert expanded.count("auto generator = []") == 2, expanded
+        assert "Bytes bytes(generator);" in expanded, expanded
+        assert "Range<int> range(generator);" in expanded, expanded
+        run(formatter, constructor_callback, "--check")
+
+        dependent_callback = root / "dependent_callback.cpp"
+        dependent_callback.write_text(
+            "struct Value { template<class F> void visit(F visitor) { visitor(); } };\n"
+            "template<class T> void use(T& value) { value.visit([] {}); }\n"
+            "void instantiate(Value& value) { use(value); }\n",
+            encoding="utf-8",
+        )
+        run(formatter, dependent_callback)
+        expanded = dependent_callback.read_text(encoding="utf-8")
+        assert expanded.count("auto visitor = []") == 1, expanded
+        assert "value.visit(visitor);" in expanded, expanded
+        run(formatter, dependent_callback, "--check")
+
+        constant_callback = root / "constant_callback.cpp"
+        constant_callback.write_text(
+            "static_assert([] { return true; }());\n",
+            encoding="utf-8",
+        )
+        run(formatter, constant_callback)
+        expanded = constant_callback.read_text(encoding="utf-8")
+        assert "constexpr auto callback = []" in expanded, expanded
+        assert "static_assert(callback());" in expanded, expanded
+        run(formatter, constant_callback, "--check")
+
         fallback = root / "fallback_callback.cpp"
         fallback.write_text(
             "void visit(bool (*)());\n"
