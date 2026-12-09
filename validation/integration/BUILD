@@ -166,6 +166,15 @@ check(
 )
 
 check(
+    name = "format_native_policy",
+    srcs = ["format_native_policy.py"],
+    args = [".bin/bin/$(rootpath //:format_native)"],
+    data = ["//:format_native", "//source/bazel:rules/.clang-format"],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
+check(
     name = "format_native_comments",
     srcs = ["format_native_comments.py"],
     args = [

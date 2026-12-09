@@ -14,6 +14,8 @@
 #include "toolchain/format_native/memory.hpp"
 #include "toolchain/format_native/paragraphs.hpp"
 #include "toolchain/format_native/pch.hpp"
+#include "toolchain/format_native/policy/headers.hpp"
+#include "toolchain/format_native/policy/safety.hpp"
 #include "toolchain/format_native/returns.hpp"
 #include "toolchain/format_native/structure.hpp"
 #include "toolchain/format_native/types.hpp"
@@ -325,6 +327,9 @@ auto Analysis::run(
   const bool parsed = clang::tooling::runToolOnCodeWithArgs(
       std::make_unique<AnalysisAction>(report, replacements, source, path, header_budget_ms),
       source, overlay, compiler_arguments, path);
+  const Policy::Tokens tokens(source);
+  Policy::Safety::collect(path, tokens, report);
+  Policy::Headers::collect(path, tokens, report);
   if (!parsed) {
     return false;
   }

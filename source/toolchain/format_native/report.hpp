@@ -17,6 +17,9 @@ namespace Toolchain::FormatNative {
 class Report {
  public:
   auto add(std::string location, std::string message) -> void;
+
+  // Token checks reuse an existing AST finding for the same location and rule.
+  auto add_once(std::string location, std::string message) -> void;
   auto review(const Comments::Verdict& verdict) -> void;
   auto print() const -> void;
   auto size() const -> std::size_t;

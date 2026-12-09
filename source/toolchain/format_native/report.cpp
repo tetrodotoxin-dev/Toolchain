@@ -12,6 +12,16 @@ auto Report::add(std::string location, std::string message) -> void {
   findings.push_back(Finding(std::move(location), std::move(message)));
 }
 
+auto Report::add_once(std::string location, std::string message) -> void {
+  for (const auto& finding : findings) {
+    if (finding.location == location && finding.message == message) {
+      return;
+    }
+  }
+
+  add(std::move(location), std::move(message));
+}
+
 auto Report::review(const Comments::Verdict& verdict) -> void {
   statistics.add(verdict);
   if (verdict.score < 40) {

@@ -53,7 +53,7 @@ _ANALYSIS_SOURCES = [
     "structure.hpp",
     "types.cpp",
     "types.hpp",
-]
+] + glob(["policy/*.cpp", "policy/*.hpp"])
 
 _ANALYSIS_HEADERS = [
     "analysis.hpp",
