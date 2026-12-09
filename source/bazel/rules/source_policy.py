@@ -261,17 +261,33 @@ RAW_ALLOCATORS = {
     "posix_memalign",
     "realloc",
 }
+RAW_MEMORY_OPERATIONS = {
+    "memcpy",
+    "memmove",
+    "memset",
+    "memcmp",
+    "__builtin_memcpy",
+    "__builtin_memmove",
+    "__builtin_memset",
+    "__builtin_memcmp",
+}
 # Toolchain owns exceptional source paths so each foundational capability is
 # reviewed together with the policy that protects it.
 APPROVED_RAW_ALLOCATION_FILES = {
-    ("perimortem", "source/perimortem/memory/allocator/bibliotheca.cpp"),
-    ("perimortem", "source/perimortem/memory/allocator/global.cpp"),
     ("toolchain", "source/toolchain/compile/allocation.hpp"),
 }
 # TTX's retention fixture stays in C to exercise independently authored
 # providers. Its malloc/free pair gives the provider control of storage through
 # final release while keeping the fixture independent of C++ allocation APIs.
 APPROVED_RAW_ALLOCATION_CALLS = {
+    (
+        "perimortem",
+        "source/perimortem/memory/allocator/bibliotheca.cpp",
+    ): {"aligned_alloc", "free", "VirtualAlloc", "VirtualFree", "mmap", "munmap"},
+    ("perimortem", "source/perimortem/memory/allocator/global.cpp"): {
+        "malloc",
+        "free",
+    },
     ("ttx", "validation/providers/retention/provider.c"): {"malloc", "free"},
 }
 APPROVED_PLACEMENT_NEW_FILES = {
@@ -285,16 +301,28 @@ APPROVED_CPP_HEADERS = {
 # The native source tool consumes Clang's C++ API and STL. Keep that exception
 # inside its own binary sources; runtime and SDK code retain the C header rule.
 NATIVE_FORMATTER_PREFIX = "source/toolchain/format_native/"
-# Perimortem Data is the only C++ named-cast boundary. Locking its complete
-# source makes every new conversion primitive require an accompanying Toolchain
-# policy review instead of silently widening a file-level exception.
+# Perimortem Data owns C byte builtins and C++ named casts. Locking both headers
+# makes new primitives require Toolchain policy review instead of silently
+# widening a file-level exception.
 LOCKED_SOURCE_DIGESTS = {
+    ("perimortem", "source/perimortem/core/data.h"): (
+        "69344b49cbdc50c44bcaed69b4bf63fb642b1f18fc5a90a2cc4b4b567841fffb"
+    ),
     ("perimortem", "source/perimortem/core/data.hpp"): (
-        "ac91f350b14dfc722629ffbacf2cd34b1ba0c3487c8294926a27c58447d7f5de"
+        "45968ff0f51c762ebe6f5c4e26646b25bb0e42a6ca3bec4a57ecc1e50d27a222"
     ),
 }
 APPROVED_FLEXIBLE_TYPE_FILES = {
     ("toolchain", "source/toolchain/toolchain.h"),
+    ("toolchain", "source/toolchain/toolchain.hpp"),
+}
+APPROVED_RAW_MEMORY_CALLS = {
+    ("perimortem", "source/perimortem/core/data.h"): {
+        "__builtin_memcpy",
+        "__builtin_memmove",
+        "__builtin_memset",
+        "__builtin_memcmp",
+    },
 }
 # Layout keeps Clang's formatting type out of the native tool's public header.
 APPROVED_OPAQUE_DECLARATIONS = {
@@ -710,38 +738,6 @@ def namespace_errors(path, source, code):
             errors.append(
                 f"{path}:{line_at(source, match.start())}: implementation namespace access uses 'using namespace SDK::Module;'"
             )
-
-    return errors
-
-
-def qualified_namespace_errors(path, source, code, namespace_roots):
-    """Require implementation references to enter through module imports."""
-    if path.suffix not in IMPLEMENTATIONS or not namespace_roots:
-        return []
-
-    imported = [match.span() for match in USING_NAMESPACE.finditer(code)]
-    roots = "|".join(re.escape(root) for root in sorted(namespace_roots))
-    qualified = re.compile(r"\b(" + roots + r")\s*::\s*([A-Za-z_][A-Za-z0-9_]*)\s*::")
-    errors = []
-    reported = set()
-    for match in qualified.finditer(code):
-        if any(start <= match.start() < end for start, end in imported):
-            continue
-
-        module = (match.group(1), match.group(2))
-        if module in reported:
-            continue
-
-        reported.add(module)
-
-        namespace = "::".join(module)
-        errors.append(
-            f"{path}:{line_at(source, match.start())}: import '{namespace}' with "
-            f"'using namespace {namespace};' and remove the '{namespace}::' "
-            "prefix from references in this implementation. A naming collision "
-            "between module imports exposes an architectural concept collision; "
-            "rename the concept or place the conflicting class in its owning module"
-        )
 
     return errors
 
@@ -1168,7 +1164,11 @@ def object_initializers(analysis):
         if opening >= closing or opening == 0:
             continue
         previous = tokens[opening - 1][0]
-        member = opening >= 2 and tokens[opening - 2][0] in {":", ","}
+        member = (
+            opening >= 2
+            and tokens[opening - 2][0] in {":", ","}
+            and re.fullmatch(r"[A-Za-z_]\w*", previous) is not None
+        )
         if executable_scope(tokens, opening, parentheses) and not member:
             continue
         start = opening - 1
@@ -1474,6 +1474,11 @@ def executable_signature(tokens, brace, parentheses):
 
     start = brace - 1
     while start >= 0 and tokens[start][0] not in {";", "{", "}"}:
+        # Default arguments can contain braces. Skip complete parameter lists
+        # so those braces cannot hide the function declaration from this scan.
+        if tokens[start][0] == ")" and start in parentheses:
+            start = parentheses[start] - 1
+            continue
         start -= 1
 
     signature = [token for token, _, _ in tokens[start + 1 : brace]]
@@ -1843,6 +1848,41 @@ def raw_allocation_errors(path, root, project, analysis):
     ]
 
 
+def raw_memory_errors(path, root, project, analysis):
+    """Keep byte operations behind Perimortem Data."""
+    if path.suffix not in {".cpp", ".hpp", ".h"}:
+        return []
+
+    source = analysis.source
+    errors = []
+    for line, (text, code) in enumerate(
+        zip(source.splitlines(), analysis.code.splitlines()), 1
+    ):
+        if directive(code) != "include":
+            continue
+
+        if re.match(r'^\s*#\s*include\s*[<"]string\.h[>"]', text):
+            errors.append(
+                f"{path}:{line}: <string.h> is forbidden here; use the owning byte API"
+            )
+
+    allowed_calls = APPROVED_RAW_MEMORY_CALLS.get(
+        (project, path.relative_to(root).as_posix()), ()
+    )
+    tokens = analysis.raw_tokens
+    for index, (token, start, _) in enumerate(tokens[:-1]):
+        if (
+            token in RAW_MEMORY_OPERATIONS
+            and token not in allowed_calls
+            and tokens[index + 1][0] == "("
+        ):
+            errors.append(
+                f"{path}:{line_at(source, start)}: raw memory operation '{token}' belongs in Perimortem Data"
+            )
+
+    return errors
+
+
 def flexible_type_offsets(analysis):
     """Locate noncanonical numeric vocabulary."""
     offsets = []
@@ -1976,7 +2016,14 @@ def preprocessor_violations(source, code=None):
                     )
                 )
 
-            if after.strip():
+            guard = re.fullmatch(r"\s*#\s*ifndef\s+(\w+)\s*", line)
+            definition = re.fullmatch(r"\s*#\s*define\s+(\w+)\s*", after)
+            guard_define = (
+                guard is not None
+                and definition is not None
+                and guard.group(1) == definition.group(1)
+            )
+            if after.strip() and not guard_define:
                 violations.append(
                     (
                         index,
@@ -2355,7 +2402,6 @@ def source_errors(
     path,
     root,
     project,
-    namespace_roots,
     analysis,
 ):
     source, code = analysis.source, analysis.code
@@ -2365,7 +2411,6 @@ def source_errors(
         + c_header_api_errors(path, source, code)
         + header_identity_errors(path, root, source, code)
         + namespace_errors(path, source, code)
-        + qualified_namespace_errors(path, source, code, namespace_roots)
         + implementation_header_errors(path, root, source)
         + platform_header_errors(path, source, code)
         + system_include_errors(
@@ -2386,6 +2431,7 @@ def source_errors(
         + lambda_errors(path, analysis)
         + trailing_return_errors(path, analysis)
         + raw_allocation_errors(path, root, project, analysis)
+        + raw_memory_errors(path, root, project, analysis)
         + flexible_type_errors(path, root, project, analysis)
         + standard_integer_errors(path, root, project, source, code)
         + preprocessor_errors(path, analysis)

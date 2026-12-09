@@ -128,6 +128,61 @@ if __name__ == "__main__":
                 bool(policy.unsafe_token_errors(source / "value.cpp", analysis))
                 == rejected
             )
+
+        for snippet, rejected in (
+            ("#include <string.h>\n", True),
+            ('#include "string.h"\n', True),
+            ("void f() { memcpy(a, b, 4); }", True),
+            ("void f() { __builtin_memmove(a, b, 4); }", True),
+            ("void f() { memset(a, 0, 4); }", True),
+            ("void f() { memcmp(a, b, 4); }", True),
+            ('const char* text = "memcpy(a, b, 4)";', False),
+            ("// memcpy(a, b, 4)\nvoid f();", False),
+        ):
+            analysis = policy.SourceAnalysis(snippet)
+            errors = policy.raw_memory_errors(
+                source / "value.cpp", root, "example", analysis
+            )
+            assert (
+                bool(errors) == rejected
+            ), snippet
+
+        data = root / "source/perimortem/core/data.h"
+        builtin = policy.SourceAnalysis("void f() { __builtin_memcpy(a, b, 4); }")
+        assert not policy.raw_memory_errors(data, root, "perimortem", builtin)
+        assert policy.raw_memory_errors(
+            root / "source/perimortem/core/data.hpp", root, "perimortem", builtin
+        )
+        assert policy.raw_memory_errors(
+            data,
+            root,
+            "perimortem",
+            policy.SourceAnalysis("#include <string.h>\n"),
+        )
+        assert not policy.raw_memory_errors(
+            source / "value.c",
+            root,
+            "example",
+            policy.SourceAnalysis("memcpy(a, b, 4);"),
+        )
+
+        bibliotheca = root / "source/perimortem/memory/allocator/bibliotheca.cpp"
+        allocator_calls = policy.SourceAnalysis(
+            "mmap(a, b, c, d, e, f); VirtualAlloc(a, b, c, d);"
+        )
+        assert not policy.raw_allocation_errors(
+            bibliotheca, root, "perimortem", allocator_calls
+        )
+        assert policy.raw_allocation_errors(
+            bibliotheca, root, "perimortem", policy.SourceAnalysis("new Value;")
+        )
+
+        scalar = policy.SourceAnalysis("int count;")
+        for name in ("toolchain.h", "toolchain.hpp"):
+            assert not policy.flexible_type_errors(
+                root / "source/toolchain" / name, root, "toolchain", scalar
+            )
+
         for snippet, rejected in (
             ("value.visit([] { return 1; }, fallback);", True),
             ("value.visit([&](auto& item) { return item; }, fallback);", True),
@@ -269,9 +324,38 @@ if __name__ == "__main__":
             assert not policy.preprocessor_violations(fixed), fixed
             assert policy.format_source(selected, policy.SourceAnalysis(fixed)).source == fixed
             selected.unlink()
+        guard = "#ifndef EXAMPLE_H\n#define EXAMPLE_H\n\n#endif\n"
+        assert not policy.preprocessor_violations(guard)
         assert not policy.preprocessor_violations('auto text = R"tag(\n#ifdef DATA\n#endif\n)tag";\n')
 
         shutil.copyfile(fixtures / "project.tpl", root / "TETRO.project")
+        qualified = source / "qualified.cpp"
+        qualified.write_text(
+            "auto inspect(Example::Module::View::Path path) "
+            "-> Example::Module::View::Path { return path; }\n"
+            "auto observe(Example::Module::View::Bytes name = {}) "
+            "-> void { consume(name); }\n"
+            "auto capture() -> Example::Module::Vector<"
+            "Example::Module::Bytes<512>, 5> { return make(); }\n",
+            encoding="utf-8",
+        )
+        for options in ([], ["--no_comment_checks"]):
+            run(formatter, root, *options, str(qualified))
+            assert "Example::Module::View::Path" in qualified.read_text(
+                encoding="utf-8"
+            )
+            assert "-> void {" in qualified.read_text(encoding="utf-8")
+            assert ", 5> {" in qualified.read_text(encoding="utf-8")
+
+        qualified.write_text(
+            "using Example::Module::View::Path;\n"
+            "auto inspect(Path path) -> Path { return path; }\n",
+            encoding="utf-8",
+        )
+        rejected = run(formatter, root, "--no_comment_checks", str(qualified), status=1)
+        assert "selective import" in rejected.stderr, rejected.stderr
+        qualified.unlink()
+
         forbidden = source / "friend.hpp"
         forbidden.write_text(
             "#pragma once\nnamespace Example::Module {\n"

@@ -56,11 +56,6 @@ def sdk_projects(root):
     return local, projects
 
 
-def namespace_name(project):
-    """Convert an SDK project identity to its C++ namespace root."""
-    return "".join(word[:1].upper() + word[1:] for word in project.split("_"))
-
-
 def configuration(projects):
     """Generate clang-format include buckets from the repository module."""
     source = CONFIGURATION.read_text(encoding="utf-8")
@@ -128,7 +123,7 @@ def select(root, names):
 
 def format_batch(arguments):
     """Format and check one independent batch, retaining source order."""
-    files, root, project, namespace_roots, configuration, comment_checks = arguments
+    files, root, project, configuration, comment_checks = arguments
     if comment_checks:
         from comment_quality import classify_comments
 
@@ -152,7 +147,7 @@ def format_batch(arguments):
     for path in files:
         analysis = format_source(path, analyses[path])
         source, code = analysis.source, analysis.code
-        errors = source_errors(path, root, project, namespace_roots, analysis)
+        errors = source_errors(path, root, project, analysis)
         if comment_checks:
             errors.extend(comment_errors(path, analysis))
         verdicts = (
@@ -213,9 +208,6 @@ def main():
 
         local_project, dependency_projects = sdk_projects(root)
         expected_configuration = configuration(dependency_projects)
-        namespace_roots = {
-            namespace_name(project) for project in [local_project] + dependency_projects
-        }
     except (OSError, SyntaxError, ValueError) as error:
         parser.error(str(error))
 
@@ -268,7 +260,6 @@ def main():
                 files[index::workers],
                 root,
                 local_project,
-                namespace_roots,
                 generated,
                 comment_checks,
             )
