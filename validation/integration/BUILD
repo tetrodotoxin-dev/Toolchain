@@ -168,8 +168,8 @@ check(
 check(
     name = "format_frontend",
     srcs = ["format_frontend.py"],
-    args = [".bin/bin/$(rootpath //:format_native)", ".bin/bin/$(rootpath //:_formatter_archive)", NODE],
-    data = ["//:format_native", "//:_formatter_archive", "format_editor.js", "//source/vscode:sources"],
+    args = [".bin/bin/$(rootpath //:format_native)", ".bin/bin/$(rootpath //:_formatter_distribution)", NODE],
+    data = ["//:format_native", "//:_formatter_distribution", "//:setup", "format_editor.js", "//source/vscode:sources"],
     tags = ["manual"],
     target_compatible_with = ["@platforms//os:windows"],
 )

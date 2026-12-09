@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import shutil
 import sys
 import zipfile
 
@@ -67,5 +68,18 @@ def package(output, checksums, binary, style, license, llvm_license, pcre2, *edi
     )
 
 
+def verify(archive, catalog, system, output):
+    record = json.loads(Path(catalog).read_text(encoding="utf-8"))["formatter"]
+    expected = record["archives"][system]["sha256"]
+    digest = hashlib.sha256(Path(archive).read_bytes()).hexdigest()
+    if digest != expected:
+        raise ValueError("Formatter archive differs from tools.json: " + digest)
+    Path(output).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(archive, output)
+
+
 if __name__ == "__main__":
-    package(*sys.argv[1:])
+    if sys.argv[1] == "--verify":
+        verify(*sys.argv[2:])
+    else:
+        package(*sys.argv[1:])

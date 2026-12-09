@@ -2,7 +2,7 @@
 load("//source/bazel:toolchains/cc.bzl", "toolchains")
 load("//source/bazel:rules/compilation.bzl", "compilation_database")
 load("//source/bazel:rules/format_python.bzl", "format_python")
-load("//source/bazel:rules/formatter_archive.bzl", "formatter_archive")
+load("//source/bazel:rules/formatter_archive.bzl", "formatter_archive", "formatter_distribution")
 load("@tetro_project//:project.bzl", "VERSION")
 load("//validation/integration:candidate.bzl", "candidate_snapshot")
 load(":defs.bzl", "format", "sdk", "setup", "validation")
@@ -29,6 +29,12 @@ formatter_archive(
     tags = ["manual"],
 )
 
+formatter_distribution(
+    name = "_formatter_distribution",
+    archive = ":_formatter_archive",
+    tags = ["manual"],
+)
+
 compilation_database(
     name = "_format_commands",
     targets = [
@@ -37,7 +43,7 @@ compilation_database(
     ],
 )
 
-sdk(tags = ["manual"])
+sdk(archives = [":_formatter_distribution"], tags = ["manual"])
 
 validation(
     benchmark_data = ["//validation/integration:validation_benchmark_data"],

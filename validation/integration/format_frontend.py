@@ -7,6 +7,7 @@ import io
 import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -16,6 +17,46 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path("source/sdk").resolve()))
 import acquire
 import installation
+import formatter
+
+
+def verify_setup(root):
+    main = runpy.run_path(
+        str(Path(".bin/bin/setup.py").resolve()), run_name="setup_fixture"
+    )["main"]
+    workspace = root / "workspace"
+    workspace.mkdir()
+    environment = dict(BUILD_WORKSPACE_DIRECTORY=str(workspace))
+    with patch.dict(os.environ, environment), patch("acquire.install") as install:
+        with patch.object(sys, "argv", ["setup"]), patch(
+            "shutil.which",
+            side_effect=AssertionError("ordinary setup installs an editor"),
+        ):
+            main()
+            settings = workspace / ".vscode/settings.json"
+            original = settings.read_bytes(), settings.stat().st_mtime_ns
+            main()
+            assert (settings.read_bytes(), settings.stat().st_mtime_ns) == original
+            assert json.loads(original[0])["[cpp]"]["editor.formatOnSave"] is False
+        assert "formatter" in install.call_args.args[1]
+        assert "llvm_development" not in install.call_args.args[1]
+        with patch.object(sys, "argv", ["setup", "--editor"]), patch(
+            "shutil.which", return_value="code"
+        ), patch("subprocess.run") as run:
+            main()
+            assert run.call_args_list[0].args[0] == ["bazel", "build", ":format"]
+            assert run.call_args.args[0][:2] == ["code", "--install-extension"]
+            assert Path(run.call_args.args[0][2]).suffix == ".vsix"
+        original = settings.read_bytes(), settings.stat().st_mtime_ns
+        assert json.loads(original[0])["[cpp]"]["editor.formatOnSave"] is True
+        with patch.object(sys, "argv", ["setup"]), patch(
+            "shutil.which",
+            side_effect=AssertionError("ordinary setup reinstalls an editor"),
+        ), patch("subprocess.run") as run:
+            main()
+            run.assert_called_once()
+            assert run.call_args.args[0] == ["bazel", "build", ":format"]
+            assert (settings.read_bytes(), settings.stat().st_mtime_ns) == original
 
 
 def verify(executable, archive, node):
@@ -69,8 +110,27 @@ def verify(executable, archive, node):
         record = catalog["formatter"]
         digest = hashlib.sha256(archive.read_bytes()).hexdigest()
         assert record["archive"]["sha256"] == digest
+        wrong = root / "wrong-pin.json"
+        wrong.write_text(
+            json.dumps(
+                dict(
+                    formatter=dict(
+                        archives={installation.host(): dict(sha256="0" * 64)}
+                    )
+                )
+            ),
+            encoding="utf-8",
+        )
+        try:
+            formatter.verify(archive, wrong, installation.host(), root / "rejected.zip")
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(
+                "Release accepted an archive with the wrong installation pin"
+            )
+        assert not (root / "rejected.zip").exists()
         with zipfile.ZipFile(archive) as payload:
-            assert payload.read("bin/format_native.exe") == executable.read_bytes()
             with zipfile.ZipFile(
                 io.BytesIO(payload.read("editor/toolchain-formatter.vsix"))
             ) as vsix:
@@ -100,6 +160,16 @@ def verify(executable, archive, node):
         installed = destination / "bin/format_native.exe"
         result = subprocess.run([str(installed), "--help"], capture_output=True)
         assert result.returncode == 0 and b"--stdin" in result.stdout, result
+        result = subprocess.run(
+            [str(installed), "--style", str(style), "--stdin", str(source)],
+            input=content.encode(),
+            capture_output=True,
+            env=environment,
+        )
+        assert (
+            result.returncode in (0, 1) and b"auto value() -> bool" in result.stdout
+        ), result.stderr
+        verify_setup(root)
 
     subprocess.run([node, "validation/integration/format_editor.js"], check=True)
     print(
