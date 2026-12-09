@@ -5,7 +5,7 @@
     "archives": {
       "windows": {
         "asset": "toolchain-0.9.0-formatter-windows-x86_64.zip",
-        "sha256": "7d50b50066a7bd81840954e7425f9f2f923d78eddae7347aec71ff16cffc6135"
+        "sha256": "3e8fd4feba21246a72bfe63d05a773f0e30a64f678f1d8f12416399ba49c4b24"
       }
     }
   },

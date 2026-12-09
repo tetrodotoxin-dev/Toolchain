@@ -358,6 +358,38 @@ def main(formatter):
         assert "using Alias" not in expanded, expanded
         assert "::Module::Value value;" in expanded, expanded
 
+        types = root / "types.hpp"
+        types.write_text("namespace Module { struct Record {}; struct Other {}; }\n", encoding="utf-8")
+        destructor = root / "destructor.cpp"
+        destructor.write_text(
+            '#include "types.hpp"\nvoid destroy(Module::Record& value) { '
+            'using Alias = Module::Record; value.~Alias(); }\n', encoding="utf-8")
+        run(formatter, destructor)
+        expanded = destructor.read_text(encoding="utf-8")
+        assert "using Alias" not in expanded and "value.~Record()" in expanded, expanded
+        run(formatter, destructor, "--check")
+        conditional = root / "conditional_alias.cpp"
+        conditional.write_text(
+            '#include "types.hpp"\n#if defined(SELECTED)\nusing Native = Module::Record;\n'
+            '#else\nusing Native = Module::Other;\n#endif\nNative value;\n', encoding="utf-8")
+        diagnostic = run(formatter, conditional, expected=1)
+        assert "alias crosses a preprocessor branch" in diagnostic, diagnostic
+        expanded = conditional.read_text(encoding="utf-8")
+        assert expanded.count("using Native") == 2 and "Native value" in expanded, expanded
+        run(formatter, conditional, "--check", expected=1)
+        selected = subprocess.run(
+            [str(formatter), "--no_comment_checks", str(conditional), "--", "-std=c++23", "-DSELECTED"],
+            capture_output=True, text=True, encoding="utf-8")
+        assert selected.returncode == 1 and "alias crosses a preprocessor branch" in selected.stderr, selected
+        assert conditional.read_text(encoding="utf-8") == expanded
+        local = root / "conditional_local.cpp"
+        local.write_text(
+            '#include "types.hpp"\n#if 1\nusing Native = Module::Record;\n'
+            'Native value;\n#endif\n', encoding="utf-8")
+        run(formatter, local)
+        assert "using Native" not in local.read_text(encoding="utf-8")
+        run(formatter, local, "--check")
+
         initializer = root / "initializer.cpp"
         initializer.write_text(
             "struct Value { explicit Value(int); };\n"

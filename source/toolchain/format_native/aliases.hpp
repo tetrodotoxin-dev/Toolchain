@@ -19,6 +19,8 @@ namespace Toolchain::FormatNative {
 // retain their spelling. Pointer and array aliases need author review because
 // their qualifiers belong to the declaration. Expanding const Ptr, for example,
 // changes which part of a pointer is const.
+// Aliases selected within preprocessor branches retain their names when shared
+// code uses them, so a host run cannot rewrite another platform's type choice.
 class Aliases : public clang::ast_matchers::MatchFinder::MatchCallback {
  public:
   auto run(const clang::ast_matchers::MatchFinder::MatchResult& match) -> void override;
