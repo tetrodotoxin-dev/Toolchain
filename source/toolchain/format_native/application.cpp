@@ -5,6 +5,7 @@
 
 #include "toolchain/format_native/commands.hpp"
 #include "toolchain/format_native/configuration.hpp"
+#include "toolchain/format_native/inventory.hpp"
 #include "toolchain/format_native/layout.hpp"
 #include "toolchain/format_native/options.hpp"
 #include "toolchain/format_native/selection.hpp"
@@ -88,9 +89,10 @@ auto Application::run(int count, const char* arguments[]) -> int {
     return 2;
   }
 
-  const auto results = Work::run(
+  auto results = Work::run(
       files, commands, layout, options.dry_run, options.jobs, options.header_budget_ms,
       options.comment_checks, options.check);
+  Inventory::check(root, files, results);
   std::size_t changed = 0;
   std::size_t failed = 0;
   std::size_t findings = 0;

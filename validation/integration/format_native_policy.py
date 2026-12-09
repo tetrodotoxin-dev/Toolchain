@@ -53,6 +53,8 @@ def safety(formatter, root):
         ("reinterpret_cast<char*>(value);", "named casts use"),
         ("const_cast<char*>(value);", "named casts use"),
         ("dynamic_cast<Value*>(value);", "named casts use"),
+        ("std::bit_cast<unsigned>(value);", "named casts use"),
+        ("__builtin_bit_cast(unsigned, value);", "named casts use"),
     ]
     for index, (source, message) in enumerate(examples):
         inspect(
@@ -182,6 +184,8 @@ def boundaries(formatter, root):
         ("directives.cpp", "reinterpret_cast<PCRE2_SPTR>(value)"),
         ("comments/pattern.cpp", "static_cast<unsigned>(value)"),
         ("comments/pattern.cpp", "dynamic_cast<Value*>(value)"),
+        ("layout.cpp", "std::bit_cast<unsigned>(value)"),
+        ("comments/pattern.cpp", "__builtin_bit_cast(unsigned, value)"),
         ("nested/layout.cpp", "static_cast<unsigned>(value)"),
         ("unreviewed.cpp", "reinterpret_cast<PCRE2_SPTR>(value)"),
     ):

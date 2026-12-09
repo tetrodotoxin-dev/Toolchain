@@ -16,10 +16,11 @@ namespace Toolchain::FormatNative {
 // Types replaces numeric spellings with the project's fixed-width types. It
 // gives int and long their project meanings even when the host uses another
 // width. Alias definitions keep their spelling to establish those types.
+// Projects report missing or shadowed canonical declarations. Standalone
+// snippets retain host spellings until a canonical declaration is supplied.
 class Types : public clang::ast_matchers::MatchFinder::MatchCallback {
  public:
-  auto run(const clang::ast_matchers::MatchFinder::MatchResult& match)
-      -> void override;
+  auto run(const clang::ast_matchers::MatchFinder::MatchResult& match) -> void override;
 
   auto collect(
       const std::string& path,

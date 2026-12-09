@@ -53,12 +53,13 @@ _ANALYSIS_SOURCES = [
     "structure.hpp",
     "types.cpp",
     "types.hpp",
-] + glob(["policy/*.cpp", "policy/*.hpp"])
+] + glob(["policy/*.cpp", "policy/*.hpp"], exclude = ["policy/tokens.hpp"])
 
 _ANALYSIS_HEADERS = [
     "analysis.hpp",
     "commands.hpp",
     "ownership.hpp",
+    "policy/tokens.hpp",
     "report.hpp",
 ]
 

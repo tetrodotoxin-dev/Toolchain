@@ -62,6 +62,11 @@ auto Policy::Safety::collect(const std::string& path, const Tokens& source, Repo
     }
 
     const auto name = token.text;
+    const bool named_cast = name == "static_cast" || name == "reinterpret_cast" ||
+                            name == "const_cast" || name == "dynamic_cast";
+    const bool bit_cast = name == "__builtin_bit_cast" ||
+                          (name == "std" && index + 2 < tokens.size() &&
+                           tokens[index + 1].text == "::" && tokens[index + 2].text == "bit_cast");
     const char* message = nullptr;
     if (name == "friend") {
       message = "friend declaration is forbidden";
@@ -79,9 +84,7 @@ auto Policy::Safety::collect(const std::string& path, const Tokens& source, Repo
       message =
           "__builtin_unreachable is forbidden, as are std::unreachable and __assume(0); "
           "handle the control flow explicitly";
-    } else if (
-        name == "static_cast" || name == "reinterpret_cast" || name == "const_cast" ||
-        name == "dynamic_cast") {
+    } else if (named_cast || bit_cast) {
       std::string_view target;
       const bool simple_target = index + 3 < tokens.size() && tokens[index + 1].text == "<" &&
                                  tokens[index + 3].text == ">";

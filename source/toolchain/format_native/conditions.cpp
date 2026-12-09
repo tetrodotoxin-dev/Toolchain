@@ -10,21 +10,18 @@
 
 using namespace Toolchain::FormatNative;
 
-static auto location_of(
-    const clang::SourceManager& sources,
-    clang::SourceLocation location) -> std::string {
+static auto location_of(const clang::SourceManager& sources, clang::SourceLocation location)
+    -> std::string {
   const clang::PresumedLoc presumed = sources.getPresumedLoc(location);
   if (!presumed.isValid()) {
     return "<unknown>";
   }
 
-  return std::string(presumed.getFilename()) + ":" +
-         std::to_string(presumed.getLine());
+  return std::string(presumed.getFilename()) + ":" + std::to_string(presumed.getLine());
 }
 
 static auto mutable_access(clang::QualType type) -> bool {
-  const clang::CXXRecordDecl* record =
-      type.getNonReferenceType()->getAsCXXRecordDecl();
+  const clang::CXXRecordDecl* record = type.getNonReferenceType()->getAsCXXRecordDecl();
   if (record == nullptr) {
     return false;
   }
@@ -57,6 +54,37 @@ static auto writable_type(clang::QualType type) -> bool {
   return !target.isConstQualified() || mutable_access(target);
 }
 
+static auto standard_comparison(const clang::FunctionDecl& function) -> bool {
+  if (!function.isOverloadedOperator()) {
+    return false;
+  }
+
+  switch (function.getOverloadedOperator()) {
+  case clang::OO_EqualEqual:
+  case clang::OO_ExclaimEqual:
+  case clang::OO_Less:
+  case clang::OO_Greater:
+  case clang::OO_LessEqual:
+  case clang::OO_GreaterEqual:
+  case clang::OO_Spaceship:
+    break;
+  default:
+    return false;
+  }
+
+  // Standard comparisons read their operands. The signature checks below still
+  // reject writable parameters and results, including project Access values.
+  for (const auto* scope = function.getDeclContext(); scope != nullptr;
+       scope = scope->getParent()) {
+    const auto* name = llvm::dyn_cast<clang::NamespaceDecl>(scope);
+    if (name != nullptr && name->isStdNamespace()) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 static auto writable_call(const clang::CallExpr& call) -> bool {
   const clang::FunctionDecl* function = call.getDirectCallee();
   if (function == nullptr) {
@@ -65,7 +93,8 @@ static auto writable_call(const clang::CallExpr& call) -> bool {
 
   const auto* method = llvm::dyn_cast<clang::CXXMethodDecl>(function);
   const bool const_method = method != nullptr && method->isConst();
-  if (!const_method) {
+  const bool query = const_method || standard_comparison(*function);
+  if (!query) {
     return true;
   }
 
@@ -99,8 +128,7 @@ static auto has_logical(const clang::Stmt* expression) -> bool {
     return true;
   }
 
-  const auto* overloaded =
-      llvm::dyn_cast<clang::CXXOperatorCallExpr>(expression);
+  const auto* overloaded = llvm::dyn_cast<clang::CXXOperatorCallExpr>(expression);
   if (overloaded != nullptr) {
     const clang::OverloadedOperatorKind operation = overloaded->getOperator();
     if (operation == clang::OO_AmpAmp || operation == clang::OO_PipePipe) {
@@ -134,8 +162,7 @@ static auto has_mutation(const clang::Stmt* expression) -> bool {
     return true;
   }
 
-  const auto* overloaded =
-      llvm::dyn_cast<clang::CXXOperatorCallExpr>(expression);
+  const auto* overloaded = llvm::dyn_cast<clang::CXXOperatorCallExpr>(expression);
   if (overloaded != nullptr) {
     switch (overloaded->getOperator()) {
     case clang::OO_Equal:
@@ -186,16 +213,14 @@ static auto has_writable_call(const clang::Stmt* expression) -> bool {
   return false;
 }
 
-auto Conditions::run(const clang::ast_matchers::MatchFinder::MatchResult& match)
-    -> void {
+auto Conditions::run(const clang::ast_matchers::MatchFinder::MatchResult& match) -> void {
   const auto* statement = match.Nodes.getNodeAs<clang::IfStmt>("condition");
   if (statement != nullptr) {
     statements.push_back(statement);
   }
 }
 
-auto Conditions::collect(const clang::ASTContext& context, Report& report) const
-    -> void {
+auto Conditions::collect(const clang::ASTContext& context, Report& report) const -> void {
   const clang::SourceManager& sources = context.getSourceManager();
   std::set<unsigned> reported;
   for (const clang::IfStmt* statement : statements) {

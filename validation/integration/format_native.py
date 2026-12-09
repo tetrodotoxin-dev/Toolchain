@@ -678,10 +678,12 @@ def main(formatter):
             "void use() { uint16_t value = 1; (void)value; }\n",
             encoding="utf-8",
         )
-        run(formatter, unavailable)
+        diagnostic = run(formatter, unavailable, expected=1)
+        assert "noncanonical numeric type requires U16" in diagnostic, diagnostic
         assert "uint16_t value = 1;" in unavailable.read_text(
             encoding="utf-8"
         )
+        (root / "TETRO.project").unlink()
 
         forbidden = root / "forbidden.cpp"
         forbidden.write_text(

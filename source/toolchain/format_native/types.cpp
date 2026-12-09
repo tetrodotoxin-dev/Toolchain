@@ -78,6 +78,22 @@ static auto project_for_builtin(clang::BuiltinType::Kind kind) -> const char* {
   }
 }
 
+static auto flexible_alias(llvm::StringRef name) -> bool {
+  if (name == "size_t" || name == "ptrdiff_t" || name == "intptr_t" || name == "uintptr_t" ||
+      name == "intmax_t" || name == "uintmax_t") {
+    return true;
+  }
+
+  for (const auto prefix : {"int_least", "uint_least", "int_fast", "uint_fast"}) {
+    auto suffix = name;
+    if (suffix.consume_front(prefix)) {
+      return suffix == "8_t" || suffix == "16_t" || suffix == "32_t" || suffix == "64_t";
+    }
+  }
+
+  return false;
+}
+
 static auto location_of(const clang::SourceManager& sources, clang::SourceLocation location)
     -> std::string {
   const clang::PresumedLoc presumed = sources.getPresumedLoc(location);
@@ -115,7 +131,7 @@ auto Types::collect(
   const Ownership owner(path);
   const bool scalar_owner = owner.matches("toolchain", "source/toolchain/toolchain.hpp") ||
                             owner.matches("toolchain", "source/toolchain/toolchain.h");
-  if (scalar_owner) {
+  if (scalar_owner || owner.native_formatter()) {
     return;
   }
 
@@ -144,10 +160,25 @@ auto Types::collect(
           mapping = &candidate;
           break;
         }
+
+        if (!owner.get_relative().empty()) {
+          report.add_once(
+              location_of(sources, use.getBeginLoc()),
+              "noncanonical numeric type does not have the advertised width; select " +
+                  std::string(candidate.project));
+        }
       }
     } else if (builtin_type != nullptr) {
       const char* project = project_for_builtin(builtin_type->getKind());
       if (project == nullptr) {
+        if (builtin_type->getKind() == clang::BuiltinType::LongDouble &&
+            !owner.get_relative().empty()) {
+          report.add_once(
+              location_of(sources, use.getBeginLoc()),
+              "noncanonical numeric type requires a fixed width project type according to the "
+              "value contract");
+        }
+
         continue;
       }
 
@@ -160,6 +191,16 @@ auto Types::collect(
     }
 
     if (mapping == nullptr) {
+      const bool owned = !owner.get_relative().empty();
+      const bool flexible =
+          alias_type != nullptr && flexible_alias(alias_type->getDecl()->getName());
+      if (owned && flexible) {
+        report.add_once(
+            location_of(sources, use.getBeginLoc()),
+            "noncanonical numeric type requires a fixed width project type, Count or CppSize "
+            "according to the value contract");
+      }
+
       continue;
     }
 
@@ -182,10 +223,6 @@ auto Types::collect(
       }
     }
 
-    if (!available || shadowed) {
-      continue;
-    }
-
     const unsigned start = sources.getFileOffset(use.getBeginLoc());
     bool definition = false;
     for (const clang::TypedefNameDecl* alias : aliases) {
@@ -198,6 +235,18 @@ auto Types::collect(
     }
 
     if (definition) {
+      continue;
+    }
+
+    if (!available || shadowed) {
+      if (!owner.get_relative().empty()) {
+        report.add_once(
+            location_of(sources, use.getBeginLoc()),
+            "noncanonical numeric type requires " + std::string(mapping->project) +
+                (shadowed ? "; its canonical name is shadowed"
+                          : "; its canonical declaration is unavailable or has the wrong width"));
+      }
+
       continue;
     }
 

@@ -184,6 +184,15 @@ check(
 )
 
 check(
+    name = "format_native_guards",
+    srcs = ["format_native_guards.py"],
+    args = [".bin/bin/$(rootpath //:format_native)"],
+    data = ["//:format_native", "//:_format_commands", "//source/bazel:rules/.clang-format"],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
+check(
     name = "format_native_policy",
     srcs = ["format_native_policy.py"],
     args = [".bin/bin/$(rootpath //:format_native)"],
