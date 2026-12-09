@@ -44,6 +44,8 @@ def specifications(directory, system):
             key: value for key, value in specification.items() if key != "archives"
         }
         if "archives" in specification:
+            if system not in specification["archives"]:
+                continue
             record["archive"] = specification["archives"][system]
         if name in ("windows", "linux"):
             record["packages"] = json.loads(

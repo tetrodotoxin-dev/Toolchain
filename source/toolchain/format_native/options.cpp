@@ -36,7 +36,7 @@ auto Options::parse(int count, const char* arguments[], Options& output, std::st
 
     const bool takes_value = argument == "--style" || argument == "--compile-commands" ||
                              argument == "--jobs" || argument == "--header-budget-ms" ||
-                             argument == "--export-configuration";
+                             argument == "--export-configuration" || argument == "--stdin";
     if (argument == "--") {
       compiler_section = true;
     } else if (argument == "--all") {
@@ -65,6 +65,8 @@ auto Options::parse(int count, const char* arguments[], Options& output, std::st
         output.export_configuration = value;
       } else if (argument == "--compile-commands") {
         output.database = value;
+      } else if (argument == "--stdin") {
+        output.input = value;
       } else {
         unsigned parsed = 0;
         if (!positive(value, parsed)) {
@@ -93,8 +95,14 @@ auto Options::parse(int count, const char* arguments[], Options& output, std::st
 
   if (!output.export_configuration.empty() &&
       (output.all || output.check || output.dry_run || !output.requested.empty() ||
-       !output.database.empty() || !output.compiler_arguments.empty())) {
+       !output.database.empty() || !output.compiler_arguments.empty() || !output.input.empty())) {
     error = "--export-configuration selects one generated output";
+    return false;
+  }
+
+  if (!output.input.empty() &&
+      (output.all || output.check || output.dry_run || !output.requested.empty())) {
+    error = "--stdin formats one editor buffer; omit file selections and reporting modes";
     return false;
   }
 

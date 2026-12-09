@@ -24,6 +24,17 @@ class Work {
     std::string formatted;
   };
 
+  // Format a buffer revision without writing it to disk. Editor clients
+  // apply the returned text only while that revision is still current.
+  static auto rewrite(
+      const std::string& path,
+      const std::string& source,
+      const std::vector<std::string>& compiler_arguments,
+      const Layout& layout,
+      unsigned header_budget_ms,
+      bool comment_checks,
+      bool quiet) -> Result;
+
   static auto run(
       const std::vector<std::string>& files,
       const std::vector<std::vector<std::string>>& compiler_arguments,

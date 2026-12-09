@@ -53,6 +53,13 @@ host_tools = use_repo_rule(
 
 host_tools(name = "host_tools")
 
+formatter_tools = use_repo_rule(
+    "//source/bazel:toolchains/formatter/repository.bzl",
+    "formatter_tools",
+)
+
+formatter_tools(name = "formatter_tools")
+
 llvm_development = use_repo_rule(
     "//source/bazel:toolchains/development/repository.bzl",
     "llvm_development",

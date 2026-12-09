@@ -1,0 +1,28 @@
+{
+  "name": "toolchain-formatter",
+  "displayName": "Tetrodotoxin Formatter",
+  "description": "Format C and C++ buffers with the project's native Toolchain rules.",
+  "version": "0.9.0",
+  "publisher": "tetrodotoxin",
+  "license": "MIT",
+  "engines": {"vscode": "^1.85.0"},
+  "categories": ["Formatters"],
+  "activationEvents": ["onLanguage:c", "onLanguage:cpp"],
+  "main": "./extension.js",
+  "capabilities": {"untrustedWorkspaces": {"supported": false}},
+  "contributes": {
+    "configuration": {
+      "title": "Tetrodotoxin Formatter",
+      "properties": {
+        "tetrodotoxin.formatter.executable": {
+          "type": "string", "default": "", "scope": "resource",
+          "description": "Native formatter executable installed by bazel run :setup."
+        },
+        "tetrodotoxin.formatter.style": {
+          "type": "string", "default": "", "scope": "resource",
+          "description": "Base style supplied by Toolchain. Project include groups are read from TETRO.project."
+        }
+      }
+    }
+  }
+}

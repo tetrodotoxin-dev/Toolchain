@@ -1,4 +1,14 @@
 {
+  "formatter": {
+    "version": "0.9.0",
+    "revision": 1,
+    "archives": {
+      "windows": {
+        "asset": "toolchain-0.9.0-formatter-windows-x86_64.zip",
+        "sha256": "7d50b50066a7bd81840954e7425f9f2f923d78eddae7347aec71ff16cffc6135"
+      }
+    }
+  },
   "llvm": {
     "version": "22.1.8",
     "revision": 1,

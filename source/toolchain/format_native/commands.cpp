@@ -18,15 +18,14 @@ using namespace Toolchain::FormatNative;
 
 static auto workspace_database(const std::vector<std::string>& files) -> std::string {
   const char* workspace = std::getenv("BUILD_WORKSPACE_DIRECTORY");
-  if (workspace == nullptr) {
-    return {};
-  }
-
-  const auto root = std::filesystem::canonical(workspace);
+  const auto root = workspace == nullptr ? std::filesystem::current_path()
+                                         : std::filesystem::canonical(workspace);
   for (const auto& file : files) {
-    const auto relative = std::filesystem::canonical(file).lexically_relative(root);
+    const auto relative = std::filesystem::weakly_canonical(file).lexically_relative(root);
     const auto first = relative.begin();
-    if (first == relative.end() || (*first != "source" && *first != "validation")) {
+    if (first == relative.end() ||
+        (*first != "source" && *first != "validation" && *first != "examples" &&
+         *first != "tests" && *first != "benchmarks")) {
       return {};
     }
   }
@@ -61,6 +60,7 @@ static auto source_arguments(std::vector<std::string>& arguments, bool header, s
   for (std::size_t index = 0; index < arguments.size(); ++index) {
     const auto& argument = arguments[index];
     if (argument.starts_with("/Yu") || argument.starts_with("/Yc") || argument.starts_with("/Fp")) {
+
       // The build compiler and embedded parser can have incompatible PCHs.
       // CPP analysis keeps forced includes and parses their source instead.
       if (argument.size() == 3 && index + 1 < arguments.size()) {
@@ -91,8 +91,12 @@ static auto source_arguments(std::vector<std::string>& arguments, bool header, s
 
     llvm::StringRef option(argument);
     option.consume_front("/clang:");
-    if (option.starts_with("-include-pch") || option.starts_with("-fmodule-file=") ||
-        option.starts_with("-fprebuilt-module-path=") || option == "-fmodules") {
+
+    const bool pch = option.starts_with("-include-pch");
+    const bool module = option.starts_with("-fmodule-file=");
+    const bool module_path = option.starts_with("-fprebuilt-module-path=");
+    const bool modules = option == "-fmodules";
+    if (pch || module || module_path || modules) {
       error = "Header timing requires source includes instead of precompiled headers or modules";
       return false;
     }
@@ -138,6 +142,7 @@ auto Commands::load(
       const auto entry = clang::tooling::transferCompileCommand(entries.front(), file);
       arguments = clang::tooling::getClangStripOutputAdjuster()(entry.CommandLine, file);
       arguments = clang::tooling::getClangStripDependencyFileAdjuster()(arguments, file);
+
       const auto base = std::filesystem::path(entry.Directory);
       std::vector<std::string> retained;
       for (std::size_t index = 1; index < arguments.size(); ++index) {
@@ -163,6 +168,7 @@ auto Commands::load(
       }
 
       arguments = std::move(retained);
+
       // A driver option gives each worker its own relative include base without
       // changing the process directory underneath other workers.
       arguments.push_back("-working-directory=" + entry.Directory);
@@ -176,6 +182,7 @@ auto Commands::load(
     }
 
     arguments.insert(arguments.end(), extra.begin(), extra.end());
+
     const auto extension = std::filesystem::path(file).extension();
     const bool header = extension == ".h" || extension == ".hpp";
     if (!source_arguments(arguments, header, error)) {

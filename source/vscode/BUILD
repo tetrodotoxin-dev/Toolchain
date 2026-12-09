@@ -12,5 +12,7 @@ exports_files(
 
 filegroup(
     name = "sources",
-    srcs = glob(["*.json"]) + ["BUILD"],
+    srcs = glob(["*.json", "formatter/*.json", "formatter/*.js"]) + ["BUILD"],
 )
+
+exports_files(glob(["formatter/*.json", "formatter/*.js"]))

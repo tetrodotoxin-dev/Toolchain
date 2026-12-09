@@ -222,7 +222,15 @@ def debian(archive, root, links):
 
 def populate(name, record, root, destination, system):
     pin = record.get("archive", {})
-    if name == "llvm":
+    if name == "formatter":
+        url = (
+            "https://github.com/tetrodotoxin-dev/Toolchain/releases/download/v"
+            + record["version"]
+            + "/"
+            + pin["asset"]
+        )
+        extract(download(root, url, pin["sha256"]), destination)
+    elif name == "llvm":
         url = (
             "https://github.com/hermeticbuild/hermetic-llvm/releases/download/"
             + record["release"]
@@ -340,6 +348,15 @@ def validate(name, record, destination, system):
                 raise ValueError(name + " installation is missing " + str(relative))
         return
     required = {
+        "formatter": [
+            "bin/format_native" + suffix,
+            "share/format.clang-format",
+            "editor/toolchain-formatter.vsix",
+            "licenses/Toolchain.txt",
+            "licenses/LLVM.txt",
+            "licenses/PCRE2.txt",
+            "licenses/SLJIT.txt",
+        ],
         "llvm": [
             "bin/" + program + suffix
             for program in (

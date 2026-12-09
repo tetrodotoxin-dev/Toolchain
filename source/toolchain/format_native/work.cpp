@@ -59,22 +59,15 @@ static auto write_file(const std::string& path, const std::string& source) -> bo
   return true;
 }
 
-static auto process(
+auto Work::rewrite(
     const std::string& path,
+    const std::string& source,
     const std::vector<std::string>& compiler_arguments,
     const Layout& layout,
-    bool dry_run,
     unsigned header_budget_ms,
     bool comment_checks,
-    bool quiet) -> Work::Result {
-  Work::Result result;
-  std::string source;
-  if (!read_file(path, source)) {
-    result.report.add(path, "cannot read source");
-    result.failed = true;
-    return result;
-  }
-
+    bool quiet) -> Result {
+  Result result;
   const Ownership owner(path);
   if (!owner.verify(path, source, result.report)) {
     result.failed = true;
@@ -115,22 +108,13 @@ static auto process(
     }
   }
 
-  if (formatted == source) {
-    return result;
-  }
-
   if (!owner.verify(path, formatted, result.report)) {
     result.failed = true;
     return result;
   }
 
-  if (dry_run) {
-    result.report.add(path, "formatting differs");
-  } else {
-    result.formatted = std::move(formatted);
-  }
-
-  result.changed = true;
+  result.changed = formatted != source;
+  result.formatted = std::move(formatted);
   return result;
 }
 
@@ -154,9 +138,20 @@ auto Work::run(
         return;
       }
 
-      results[index] = process(
-          files[index], compiler_arguments[index], layout, dry_run, header_budget_ms,
-          comment_checks, quiet);
+      std::string source;
+      if (!read_file(files[index], source)) {
+        results[index].report.add(files[index], "cannot read source");
+        results[index].failed = true;
+        continue;
+      }
+
+      Result& result = results[index];
+      result = rewrite(
+          files[index], source, compiler_arguments[index], layout, header_budget_ms, comment_checks,
+          quiet);
+      if (dry_run && result.changed) {
+        result.report.add(files[index], "formatting differs");
+      }
     }
   };
 

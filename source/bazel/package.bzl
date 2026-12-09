@@ -749,6 +749,7 @@ def sdk(name = "sdk", archives = [], **kwargs):
     The command builds them together after the host tests pass, then snapshots
     the repository's clean commit. An empty selection releases source alone.
     """
+    kwargs["testonly"] = True
     python_command(
         name = name,
         script = Label("//source/bazel:release/sdk.py"),

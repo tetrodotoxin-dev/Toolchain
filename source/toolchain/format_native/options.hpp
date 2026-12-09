@@ -22,6 +22,7 @@ class Options {
   std::string configuration = "source/bazel/rules/.clang-format";
   std::string export_configuration;
   std::string database;
+  std::string input;
   unsigned jobs = 4;
   unsigned header_budget_ms = 0;
   bool all = false;

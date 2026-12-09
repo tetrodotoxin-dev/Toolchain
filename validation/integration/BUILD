@@ -1,4 +1,4 @@
-load("@host_tools//:settings.bzl", "CXX", "OBJDUMP")
+load("@host_tools//:settings.bzl", "CXX", "NODE", "OBJDUMP")
 load("@llvm_development//:settings.bzl", "LLVM_DEVELOPMENT", "LLVM_LIBRARIES")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("//source/bazel:package.bzl", "package_release")
@@ -153,7 +153,7 @@ HARNESS = check(
 FORMAT = check(
     name = "format",
     srcs = ["format.py"],
-    data = ["//:format"],
+    data = ["//:_format_python"],
 )
 
 check(
@@ -161,6 +161,15 @@ check(
     srcs = ["format_native.py"],
     args = [".bin/bin/$(rootpath //:format_native)"],
     data = ["//:format_native", "//source/bazel:rules/.clang-format"],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
+check(
+    name = "format_frontend",
+    srcs = ["format_frontend.py"],
+    args = [".bin/bin/$(rootpath //:format_native)", ".bin/bin/$(rootpath //:_formatter_archive)", NODE],
+    data = ["//:format_native", "//:_formatter_archive", "format_editor.js", "//source/vscode:sources"],
     tags = ["manual"],
     target_compatible_with = ["@platforms//os:windows"],
 )

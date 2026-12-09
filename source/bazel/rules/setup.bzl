@@ -79,6 +79,8 @@ def setup(name = "setup"):
     are shared across repositories and remain in place after workspace cleanup.
     Vendor pins and the extraction recipe identify each immutable installation;
     completed installations are reused without scanning their contents.
+    --editor explicitly installs the bundled VS Code formatter and enables
+    format on save. Ordinary setup leaves extension installation to the user.
 
     TETRO_TOOLCHAIN_ROOT selects the shared directory. BAZEL_LLVM and
     TETRO_WINDOWS_SDK select mutable development installations instead.

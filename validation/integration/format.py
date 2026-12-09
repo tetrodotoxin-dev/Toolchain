@@ -64,7 +64,7 @@ if __name__ == "__main__":
     assert policy.header_errors(Path("value.cpp"), unknown)
 
     formatter = Path(
-        ".bin/bin/format.cmd" if os.name == "nt" else ".bin/bin/format.sh"
+        ".bin/bin/_format_python.cmd" if os.name == "nt" else ".bin/bin/_format_python.sh"
     ).resolve()
 
     fixtures = Path("validation/data/format")

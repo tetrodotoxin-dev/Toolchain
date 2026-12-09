@@ -3,6 +3,7 @@
 
 #include "toolchain/format_native/application.hpp"
 
+#include "toolchain/format_native/buffer.hpp"
 #include "toolchain/format_native/commands.hpp"
 #include "toolchain/format_native/configuration.hpp"
 #include "toolchain/format_native/inventory.hpp"
@@ -25,6 +26,7 @@ static auto usage() -> void {
                "[--no_comment_checks] "
                "[FILE_OR_DIRECTORY...] [-- COMPILER_ARGS...]\n"
                "       format_native [--style FILE] --export-configuration PATH\n"
+               "       format_native [--style FILE] --stdin FILE\n"
                "Default and --all: discover workspace sources.\n"
                "--check: apply formatting and print only the summary.\n"
                "--dry-run: report differences without writing files.\n";
@@ -72,6 +74,10 @@ auto Application::run(int count, const char* arguments[]) -> int {
     return 0;
   }
 
+  if (!options.input.empty()) {
+    return Buffer::run(root, options, layout);
+  }
+
   std::vector<std::string> files;
   if (!Selection::resolve(root, options.requested, files, error)) {
     std::cerr << error << '\n';
@@ -93,6 +99,7 @@ auto Application::run(int count, const char* arguments[]) -> int {
       files, commands, layout, options.dry_run, options.jobs, options.header_budget_ms,
       options.comment_checks, options.check);
   Inventory::check(root, files, results);
+
   std::size_t changed = 0;
   std::size_t failed = 0;
   std::size_t findings = 0;

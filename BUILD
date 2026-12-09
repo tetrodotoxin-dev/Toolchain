@@ -1,6 +1,9 @@
 # Copyright (c) 2023-present Matt Kaes and contributors
 load("//source/bazel:toolchains/cc.bzl", "toolchains")
 load("//source/bazel:rules/compilation.bzl", "compilation_database")
+load("//source/bazel:rules/format_python.bzl", "format_python")
+load("//source/bazel:rules/formatter_archive.bzl", "formatter_archive")
+load("@tetro_project//:project.bzl", "VERSION")
 load("//validation/integration:candidate.bzl", "candidate_snapshot")
 load(":defs.bzl", "format", "sdk", "setup", "validation")
 
@@ -16,7 +19,15 @@ exports_files(
 toolchains()
 
 format()
+format_python()
 alias(name = "format_native", actual = "//source/toolchain/format_native:format_native")
+
+formatter_archive(
+    name = "_formatter_archive",
+    binary = ":format_native",
+    version = VERSION,
+    tags = ["manual"],
+)
 
 compilation_database(
     name = "_format_commands",

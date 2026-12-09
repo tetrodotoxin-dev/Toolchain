@@ -16,6 +16,7 @@ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@tetro_project//:project.bzl", "NAME")
 load(":package.bzl", "package")
+load(":rules/compilation.bzl", "compilation_database")
 load(":rules/format.bzl", "format")
 load(":rules/library.bzl", "WINDOWS", "shared_library", "static_library")
 load(":rules/setup.bzl", "setup")
@@ -209,6 +210,12 @@ def project(name = None, components = []):
         shared = ":" + name + "_shared",
     )
 
+    compilation_database(
+        name = "_format_commands",
+        targets = components + [":tests", ":benchmarks"],
+        testonly = True,
+        tags = ["manual"],
+    )
     format()
     validation(deps = [":" + name + "_shared"], web_deps = [":" + name])
     setup()
