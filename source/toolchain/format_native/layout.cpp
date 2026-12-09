@@ -14,23 +14,21 @@ using namespace Toolchain::FormatNative;
 struct Layout::Style {
   clang::format::FormatStyle value;
 
-  explicit Style(clang::format::FormatStyle input) : value(std::move(input)) {}
+  Style(clang::format::FormatStyle input) : value(std::move(input)) {}
 };
 
 Layout::Layout() = default;
 Layout::~Layout() = default;
 
-auto Layout::load(
-    const std::string& configuration,
-    Layout& layout,
-    std::string& error) -> bool {
-  auto loaded = clang::format::getStyle("file", configuration, "none");
-  if (!loaded) {
-    error = llvm::toString(loaded.takeError());
+auto Layout::load(const std::string& source, Layout& layout, std::string& error) -> bool {
+  auto value = clang::format::getChromiumStyle(clang::format::FormatStyle::LK_Cpp);
+  const auto failure = clang::format::parseConfiguration(source, &value);
+  if (failure) {
+    error = "Cannot parse formatting configuration: " + failure.message();
     return false;
   }
 
-  layout.style = std::make_unique<Style>(std::move(*loaded));
+  layout.style = std::make_unique<Style>(std::move(value));
   return true;
 }
 
@@ -44,11 +42,17 @@ auto Layout::format(
     return false;
   }
 
-  const clang::tooling::Range whole_file(
-      0, static_cast<unsigned>(source.size()));
-  const auto replacements =
-      clang::format::reformat(style->value, source, {whole_file}, path);
-  auto output = clang::tooling::applyAllReplacements(source, replacements);
+  const clang::tooling::Range whole_file(0, static_cast<unsigned>(source.size()));
+  const auto includes = clang::format::sortIncludes(style->value, source, {whole_file}, path);
+  auto sorted = clang::tooling::applyAllReplacements(source, includes);
+  if (!sorted) {
+    error = llvm::toString(sorted.takeError());
+    return false;
+  }
+
+  const clang::tooling::Range sorted_file(0, static_cast<unsigned>(sorted->size()));
+  const auto replacements = clang::format::reformat(style->value, *sorted, {sorted_file}, path);
+  auto output = clang::tooling::applyAllReplacements(*sorted, replacements);
   if (!output) {
     error = llvm::toString(output.takeError());
     return false;

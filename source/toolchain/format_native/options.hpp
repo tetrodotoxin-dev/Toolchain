@@ -20,6 +20,7 @@ class Options {
   std::vector<std::string> requested;
   std::vector<std::string> compiler_arguments;
   std::string configuration = "source/bazel/rules/.clang-format";
+  std::string export_configuration;
   std::string database;
   unsigned jobs = 4;
   unsigned header_budget_ms = 200;

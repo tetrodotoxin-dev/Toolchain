@@ -8,17 +8,14 @@
 
 namespace Toolchain::FormatNative {
 
-// Layout applies one loaded formatting style to every selected source file. A
+// Layout applies one style to source layout and include ordering. A
 // failure leaves the original source unchanged.
 class Layout {
  public:
   Layout();
   ~Layout();
 
-  static auto load(
-      const std::string& configuration,
-      Layout& layout,
-      std::string& error) -> bool;
+  static auto load(const std::string& source, Layout& layout, std::string& error) -> bool;
 
   auto format(
       const std::string& path,

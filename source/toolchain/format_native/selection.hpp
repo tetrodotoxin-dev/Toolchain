@@ -12,9 +12,12 @@ namespace Toolchain::FormatNative {
 // paths. Generated trees and symbolic links are excluded from recursive scans.
 class Selection {
  public:
-  // Workspace discovery uses source, validation, examples, tests and benchmarks.
-  // Bazel's workspace directory also anchors explicit relative paths.
+  // Bazel's workspace directory takes precedence over the invocation directory.
+  static auto workspace(std::string& root, std::string& error) -> bool;
+
+  // Empty selections discover source, validation, examples, tests and benchmarks.
   static auto resolve(
+      const std::string& root,
       const std::vector<std::string>& requested,
       std::vector<std::string>& files,
       std::string& error) -> bool;

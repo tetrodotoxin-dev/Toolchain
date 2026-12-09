@@ -4,13 +4,13 @@
 #include "toolchain/format_native/application.hpp"
 
 #include "toolchain/format_native/commands.hpp"
+#include "toolchain/format_native/configuration.hpp"
 #include "toolchain/format_native/layout.hpp"
 #include "toolchain/format_native/options.hpp"
 #include "toolchain/format_native/selection.hpp"
 #include "toolchain/format_native/work.hpp"
 
 #include <chrono>
-#include <filesystem>
 #include <iomanip>
 #include <iostream>
 #include <string>
@@ -23,6 +23,7 @@ static auto usage() -> void {
                "[--style FILE] [--compile-commands DIRECTORY] [--header-budget-ms N] "
                "[--no_comment_checks] "
                "[FILE_OR_DIRECTORY...] [-- COMPILER_ARGS...]\n"
+               "       format_native [--style FILE] --export-configuration PATH\n"
                "Default and --all: discover workspace sources.\n"
                "--check: apply formatting and print only the summary.\n"
                "--dry-run: report differences without writing files.\n";
@@ -42,25 +43,42 @@ auto Application::run(int count, const char* arguments[]) -> int {
     return 0;
   }
 
-  if (!std::filesystem::is_regular_file(options.configuration)) {
-    std::cerr << "Formatting configuration is unavailable: " << options.configuration << '\n';
+  std::string root;
+  if (!Selection::workspace(root, error)) {
+    std::cerr << error << '\n';
     return 2;
   }
 
+  Configuration configuration;
+  if (!Configuration::load(root, options.configuration, configuration, error)) {
+    std::cerr << error << '\n';
+    return 2;
+  }
+
+  Layout layout;
+  if (!Layout::load(configuration.get_source(), layout, error)) {
+    std::cerr << error << '\n';
+    return 2;
+  }
+
+  if (!options.export_configuration.empty()) {
+    if (!configuration.write(options.export_configuration, error)) {
+      std::cerr << error << '\n';
+      return 2;
+    }
+
+    std::cout << "Generated format configuration at " << options.export_configuration << ".\n";
+    return 0;
+  }
+
   std::vector<std::string> files;
-  if (!Selection::resolve(options.requested, files, error)) {
+  if (!Selection::resolve(root, options.requested, files, error)) {
     std::cerr << error << '\n';
     return 2;
   }
 
   if (files.empty()) {
     std::cerr << "No .c, .h, .cpp or .hpp files were selected\n";
-    return 2;
-  }
-
-  Layout layout;
-  if (!Layout::load(options.configuration, layout, error)) {
-    std::cerr << error << '\n';
     return 2;
   }
 

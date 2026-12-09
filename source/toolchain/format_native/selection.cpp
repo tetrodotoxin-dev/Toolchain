@@ -19,10 +19,7 @@ static auto generated_directory(const std::filesystem::path& path) -> bool {
   return name.starts_with(".") || name.starts_with("bazel-");
 }
 
-auto Selection::resolve(
-    const std::vector<std::string>& requested,
-    std::vector<std::string>& files,
-    std::string& error) -> bool {
+auto Selection::workspace(std::string& root, std::string& error) -> bool {
   std::error_code failure;
   const auto current = std::filesystem::current_path(failure);
   if (failure) {
@@ -31,7 +28,7 @@ auto Selection::resolve(
   }
 
   const char* workspace = std::getenv("BUILD_WORKSPACE_DIRECTORY");
-  const auto root = workspace != nullptr && workspace[0] != 0
+  const auto path = workspace != nullptr && workspace[0] != 0
                         ? std::filesystem::absolute(std::filesystem::path(workspace), failure)
                         : current;
   if (failure) {
@@ -39,10 +36,20 @@ auto Selection::resolve(
     return false;
   }
 
+  root = path.string();
+  return true;
+}
+
+auto Selection::resolve(
+    const std::string& root,
+    const std::vector<std::string>& requested,
+    std::vector<std::string>& files,
+    std::string& error) -> bool {
+  std::error_code failure;
   std::vector<std::string> paths;
   if (requested.empty()) {
     for (const char* directory : {"source", "validation", "examples", "tests", "benchmarks"}) {
-      const auto path = root / directory;
+      const auto path = std::filesystem::path(root) / directory;
       const auto status = std::filesystem::status(path, failure);
       if (status.type() == std::filesystem::file_type::not_found) {
         failure.clear();
@@ -61,7 +68,7 @@ auto Selection::resolve(
   } else {
     for (const auto& requested_path : requested) {
       const std::filesystem::path path(requested_path);
-      paths.push_back((path.is_absolute() ? path : root / path).string());
+      paths.push_back((path.is_absolute() ? path : std::filesystem::path(root) / path).string());
     }
   }
 

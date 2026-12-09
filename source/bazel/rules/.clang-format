@@ -18,7 +18,7 @@ KeepEmptyLines:
 
 # Include order follows one SDK-neutral sequence: the matching header, C system
 # headers, declared SDKs, then local headers. //:format generates the dependency
-# buckets from MODULE.bazel in declaration order.
+# buckets from TETRO.project in declaration order.
 IncludeBlocks: Regroup
 # SDK dependency include buckets begin.
 IncludeCategories:

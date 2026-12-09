@@ -19,6 +19,7 @@ auto Options::parse(int count, const char* arguments[], Options& output, std::st
     -> bool {
   const unsigned capacity = std::thread::hardware_concurrency();
   output.jobs = std::min(4u, capacity == 0 ? 1u : capacity);
+
   bool compiler_section = false;
   for (int index = 1; index < count; ++index) {
     const std::string_view argument(arguments[index]);
@@ -27,11 +28,15 @@ auto Options::parse(int count, const char* arguments[], Options& output, std::st
       continue;
     }
 
-    if (argument == "--help" || argument == "-h") {
+    const bool help = argument == "--help" || argument == "-h";
+    if (help) {
       output.help = true;
       return true;
     }
 
+    const bool takes_value = argument == "--style" || argument == "--compile-commands" ||
+                             argument == "--jobs" || argument == "--header-budget-ms" ||
+                             argument == "--export-configuration";
     if (argument == "--") {
       compiler_section = true;
     } else if (argument == "--all") {
@@ -42,9 +47,7 @@ auto Options::parse(int count, const char* arguments[], Options& output, std::st
       output.dry_run = true;
     } else if (argument == "--no_comment_checks") {
       output.comment_checks = false;
-    } else if (
-        argument == "--style" || argument == "--compile-commands" || argument == "--jobs" ||
-        argument == "--header-budget-ms") {
+    } else if (takes_value) {
       if (index + 1 == count) {
         error = std::string(argument) + " requires a value";
         return false;
@@ -58,6 +61,8 @@ auto Options::parse(int count, const char* arguments[], Options& output, std::st
 
       if (argument == "--style") {
         output.configuration = value;
+      } else if (argument == "--export-configuration") {
+        output.export_configuration = value;
       } else if (argument == "--compile-commands") {
         output.database = value;
       } else {
@@ -83,6 +88,13 @@ auto Options::parse(int count, const char* arguments[], Options& output, std::st
 
   if (output.all && !output.requested.empty()) {
     error = "--all selects the complete source set; omit explicit paths";
+    return false;
+  }
+
+  if (!output.export_configuration.empty() &&
+      (output.all || output.check || output.dry_run || !output.requested.empty() ||
+       !output.database.empty() || !output.compiler_arguments.empty())) {
+    error = "--export-configuration selects one generated output";
     return false;
   }
 
