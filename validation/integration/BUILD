@@ -187,7 +187,11 @@ check(
     name = "format_native_policy",
     srcs = ["format_native_policy.py"],
     args = [".bin/bin/$(rootpath //:format_native)"],
-    data = ["//:format_native", "//source/bazel:rules/.clang-format"],
+    data = [
+        "//:format_native",
+        "//source/bazel:rules/.clang-format",
+        "//source/bazel:rules/source_policy.py",
+    ],
     tags = ["manual"],
     target_compatible_with = ["@platforms//os:windows"],
 )

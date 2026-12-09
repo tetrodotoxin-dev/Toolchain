@@ -7,16 +7,6 @@
 
 using namespace Toolchain::FormatNative;
 
-static auto conversion_owner(const std::string& path) -> bool {
-  if (!path.ends_with("data.h") && !path.ends_with("data.hpp")) {
-    return false;
-  }
-
-  const Ownership owner(path);
-  return owner.matches("perimortem", "source/perimortem/core/data.h") ||
-         owner.matches("perimortem", "source/perimortem/core/data.hpp");
-}
-
 static auto integer_macro(std::string_view name) -> bool {
   const auto separator = name.rfind('_');
   if (separator == std::string_view::npos) {
@@ -55,13 +45,8 @@ static auto integer_macro(std::string_view name) -> bool {
 
 auto Policy::Safety::collect(const std::string& path, const Tokens& source, Report& report)
     -> void {
-  const bool conversion = conversion_owner(path);
-  bool opaque = false;
-  if (path.ends_with("layout.hpp")) {
-    const Ownership owner(path);
-    opaque = owner.matches("toolchain", "source/toolchain/format_native/layout.hpp");
-  }
-
+  const Ownership owner(path);
+  const bool opaque = owner.matches("toolchain", "source/toolchain/format_native/layout.hpp");
   const auto& tokens = source.values;
   for (std::size_t index = 0; index < tokens.size(); ++index) {
     const auto& token = tokens[index];
@@ -95,9 +80,18 @@ auto Policy::Safety::collect(const std::string& path, const Tokens& source, Repo
           "__builtin_unreachable is forbidden, as are std::unreachable and __assume(0); "
           "handle the control flow explicitly";
     } else if (
-        !conversion && (name == "static_cast" || name == "reinterpret_cast" ||
-                        name == "const_cast" || name == "dynamic_cast")) {
-      message = "named casts use the owning project's reviewed data conversion boundary";
+        name == "static_cast" || name == "reinterpret_cast" || name == "const_cast" ||
+        name == "dynamic_cast") {
+      std::string_view target;
+      const bool simple_target = index + 3 < tokens.size() && tokens[index + 1].text == "<" &&
+                                 tokens[index + 3].text == ">";
+      if (simple_target) {
+        target = tokens[index + 2].text;
+      }
+
+      if (!owner.allows_cast(name, target)) {
+        message = "named casts use the owning project's reviewed data conversion boundary";
+      }
     } else if (integer_macro(name)) {
       message = "standard integer macros require a canonical project expression";
     }

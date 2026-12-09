@@ -58,6 +58,34 @@ auto Ownership::native_formatter() const -> bool {
   return project == "toolchain" && relative.starts_with("source/toolchain/format_native/");
 }
 
+auto Ownership::allows_cast(std::string_view operation, std::string_view target) const -> bool {
+  if (matches("perimortem", "source/perimortem/core/data.h") ||
+      matches("perimortem", "source/perimortem/core/data.hpp")) {
+    return true;
+  }
+
+  // Clang's source offsets are unsigned even when string offsets use size_t.
+  const bool offsets = operation == "static_cast" && target == "unsigned";
+  if (offsets) {
+    return matches("toolchain", "source/toolchain/format_native/layout.cpp") ||
+           matches("toolchain", "source/toolchain/format_native/directives.cpp");
+  }
+
+  // PCRE2 reads the same byte storage through its unsigned character pointer.
+  return operation == "reinterpret_cast" && target == "PCRE2_SPTR" &&
+         matches("toolchain", "source/toolchain/format_native/comments/pattern.cpp");
+}
+
+auto Ownership::header_budget(unsigned requested) const -> unsigned {
+  if (requested != 0) {
+    return requested;
+  }
+
+  // MSVC's STL alone exceeds the ordinary 200 ms budget. The native formatter
+  // uses a 350 ms baseline while runtime and SDK headers retain the smaller limit.
+  return native_formatter() ? 350 : 200;
+}
+
 auto Ownership::get_relative() const -> const std::string& {
   return relative;
 }

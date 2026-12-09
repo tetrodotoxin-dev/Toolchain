@@ -31,6 +31,7 @@ static auto read_file(const std::string& path, std::string& source) -> bool {
 }
 
 static auto write_file(const std::string& path, const std::string& source) -> bool {
+
   // Keep the original source intact until the complete replacement is ready.
   auto temporary = llvm::sys::fs::TempFile::create(path + ".%%%%%%.tmp");
   if (!temporary) {
@@ -88,8 +89,8 @@ static auto process(
   }
 
   std::string rewritten;
-  if (!Analysis::run(
-          path, headed, compiler_arguments, rewritten, result.report, header_budget_ms, quiet)) {
+  const unsigned budget = owner.header_budget(header_budget_ms);
+  if (!Analysis::run(path, headed, compiler_arguments, rewritten, result.report, budget, quiet)) {
     result.report.add(path, "source analysis failed");
     result.failed = true;
     return result;

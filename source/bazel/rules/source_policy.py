@@ -328,6 +328,20 @@ APPROVED_RAW_MEMORY_CALLS = {
 APPROVED_OPAQUE_DECLARATIONS = {
     ("toolchain", "source/toolchain/format_native/layout.hpp"): {"struct Style;"},
 }
+# Clang offsets and PCRE2 byte pointers have reviewed conversions at their
+# integration boundaries. Other casts still belong to Perimortem Data.
+APPROVED_NATIVE_CASTS = {
+    ("toolchain", "source/toolchain/format_native/layout.cpp"): {
+        ("static_cast", "unsigned"),
+    },
+    ("toolchain", "source/toolchain/format_native/directives.cpp"): {
+        ("static_cast", "unsigned"),
+    },
+    ("toolchain", "source/toolchain/format_native/comments/pattern.cpp"): {
+        ("reinterpret_cast", "PCRE2_SPTR"),
+    },
+}
+NATIVE_CAST_TARGET = re.compile(r"(static_cast|reinterpret_cast)\s*<\s*(\w+)\s*>")
 APPROVED_STANDARD_INTEGER_FILES = set()
 CANONICAL_TYPE_SUBSTITUTIONS = {
     "int8_t": "S8",
@@ -849,10 +863,16 @@ def declaration_errors(path, root, project, source, code):
             )
 
     for match in NAMED_CAST.finditer(code):
-        if source_key not in LOCKED_SOURCE_DIGESTS:
-            errors.append(
-                f"{path}:{line_at(source, match.start())}: named casts use the owning project's reviewed data conversion boundary"
-            )
+        if source_key in LOCKED_SOURCE_DIGESTS:
+            continue
+
+        native = NATIVE_CAST_TARGET.match(code, match.start())
+        if native and native.groups() in APPROVED_NATIVE_CASTS.get(source_key, ()):
+            continue
+
+        errors.append(
+            f"{path}:{line_at(source, match.start())}: named casts use the owning project's reviewed data conversion boundary"
+        )
 
     for match in re.finditer(r"\bmutable\b", code):
         errors.append(

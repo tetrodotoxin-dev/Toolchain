@@ -2,6 +2,7 @@
 
 """Exercise source policies independently of the host's selected branches."""
 
+import importlib.util
 from pathlib import Path
 import re
 import subprocess
@@ -135,6 +136,110 @@ def safety(formatter, root):
         )
 
 
+def boundaries(formatter, root):
+    specification = importlib.util.spec_from_file_location(
+        "source_policy", Path("source/bazel/rules/source_policy.py")
+    )
+    policy = importlib.util.module_from_spec(specification)
+    sys.modules[specification.name] = policy
+    specification.loader.exec_module(policy)
+
+    project = root / "toolchain"
+    project.mkdir()
+    (project / "TETRO.project").write_text('{"name":"toolchain"}', encoding="utf-8")
+    prefix = "source/toolchain/format_native/"
+
+    def check(relative, source, accepted, name="toolchain"):
+        analysis = policy.SourceAnalysis(source)
+        errors = policy.declaration_errors(
+            project / relative, project, name, source, analysis.code
+        )
+        assert bool(errors) != accepted, errors
+        inspect(
+            formatter,
+            project,
+            relative,
+            source,
+            None if accepted else "named casts use",
+        )
+
+    narrow = "auto narrow(unsigned long long value) -> unsigned { return static_cast<unsigned>(value); }\n"
+    pointer = (
+        "#define PCRE2_SPTR const unsigned char*\n"
+        "auto bytes(const char* value) -> PCRE2_SPTR { return reinterpret_cast<PCRE2_SPTR>(value); }\n"
+    )
+    check(prefix + "layout.cpp", narrow, True)
+    check(prefix + "directives.cpp", narrow, True)
+    check(prefix + "comments/pattern.cpp", pointer, True)
+    check(
+        prefix + "layout.cpp", "#if 0\nstatic_cast < unsigned >(value);\n#endif\n", True
+    )
+    for relative, conversion in (
+        ("layout.cpp", "static_cast<int>(value)"),
+        ("layout.cpp", "reinterpret_cast<PCRE2_SPTR>(value)"),
+        ("layout.cpp", "const_cast<unsigned>(value)"),
+        ("directives.cpp", "static_cast<unsigned long>(value)"),
+        ("directives.cpp", "reinterpret_cast<PCRE2_SPTR>(value)"),
+        ("comments/pattern.cpp", "static_cast<unsigned>(value)"),
+        ("comments/pattern.cpp", "dynamic_cast<Value*>(value)"),
+        ("nested/layout.cpp", "static_cast<unsigned>(value)"),
+        ("unreviewed.cpp", "reinterpret_cast<PCRE2_SPTR>(value)"),
+    ):
+        check(prefix + relative, "#if 0\n" + conversion + ";\n#endif\n", False)
+    check(
+        prefix + "layout.hpp",
+        "#pragma once\n#define TOOLCHAIN_PRIVATE_HEADER 1\n#if 0\nstatic_cast<unsigned>(value);\n#endif\n",
+        False,
+    )
+    inspect(
+        formatter,
+        project,
+        prefix + "layout.cpp",
+        "#if 0\nfriend\n#endif\n",
+        "friend declaration",
+    )
+
+    (project / "TETRO.project").write_text('{"name":"other"}', encoding="utf-8")
+    for relative, conversion in (
+        ("layout.cpp", "static_cast<unsigned>(value)"),
+        ("comments/pattern.cpp", "reinterpret_cast<PCRE2_SPTR>(value)"),
+    ):
+        check(prefix + relative, "#if 0\n" + conversion + ";\n#endif\n", False, "other")
+
+    header = project / prefix / "limit.hpp"
+    heavy = header.with_name("heavy.hpp")
+    heavy.write_text(
+        "struct Heavy {\n"
+        + "".join(f"int field_{index};\n" for index in range(6000))
+        + "};\n",
+        encoding="utf-8",
+    )
+    header.write_text(
+        NOTICE
+        + '#pragma once\n#define TOOLCHAIN_PRIVATE_HEADER 1\n#include "heavy.hpp"\n',
+        encoding="utf-8",
+    )
+    for name in ("toolchain", "other"):
+        (project / "TETRO.project").write_text(
+            '{"name":"' + name + '"}', encoding="utf-8"
+        )
+        result = subprocess.run(
+            [
+                str(formatter),
+                "--no_comment_checks",
+                "--dry-run",
+                "--header-budget-ms",
+                "1",
+                str(header),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 1, result.stdout + result.stderr
+        assert "exceeding the 1 ms budget" in result.stderr, result.stderr
+
+
 def headers(formatter, root):
     declarations = "namespace Sample::Core { class Point {}; }\n"
     accepted = [
@@ -242,6 +347,7 @@ if __name__ == "__main__":
         root = Path(temporary)
         (root / "TETRO.project").write_text('{"name":"sample"}', encoding="utf-8")
         safety(formatter, root)
+        boundaries(formatter, root)
         headers(formatter, root)
         scale(formatter, root)
     print(
