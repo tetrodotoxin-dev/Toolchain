@@ -31,7 +31,8 @@ class Work {
       bool dry_run,
       unsigned jobs,
       unsigned header_budget_ms,
-      bool comment_checks = true) -> std::vector<Result>;
+      bool comment_checks = true,
+      bool quiet = false) -> std::vector<Result>;
 };
 
 }  // namespace Toolchain::FormatNative

@@ -64,7 +64,8 @@ static auto process(
     const Layout& layout,
     bool dry_run,
     unsigned header_budget_ms,
-    bool comment_checks) -> Work::Result {
+    bool comment_checks,
+    bool quiet) -> Work::Result {
   Work::Result result;
   std::string source;
   if (!read_file(path, source)) {
@@ -88,7 +89,7 @@ static auto process(
 
   std::string rewritten;
   if (!Analysis::run(
-          path, headed, compiler_arguments, rewritten, result.report, header_budget_ms)) {
+          path, headed, compiler_arguments, rewritten, result.report, header_budget_ms, quiet)) {
     result.report.add(path, "source analysis failed");
     result.failed = true;
     return result;
@@ -139,7 +140,8 @@ auto Work::run(
     bool dry_run,
     unsigned jobs,
     unsigned header_budget_ms,
-    bool comment_checks) -> std::vector<Result> {
+    bool comment_checks,
+    bool quiet) -> std::vector<Result> {
   std::vector<Result> results(files.size());
   std::atomic_size_t next = 0;
   const std::size_t workers = std::min(files.size(), std::max(std::size_t(jobs), std::size_t(1)));
@@ -153,7 +155,7 @@ auto Work::run(
 
       results[index] = process(
           files[index], compiler_arguments[index], layout, dry_run, header_budget_ms,
-          comment_checks);
+          comment_checks, quiet);
     }
   };
 

@@ -3,6 +3,7 @@
 
 #include "toolchain/format_native/analysis.hpp"
 
+#include "clang/Basic/DiagnosticOptions.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/VirtualFileSystem.h"
 #include "toolchain/format_native/aliases.hpp"
@@ -276,12 +277,28 @@ class AnalysisAction : public clang::ASTFrontendAction {
       clang::tooling::Replacements& edits,
       const std::string& source,
       std::string file,
-      unsigned header_budget_ms)
+      unsigned header_budget_ms,
+      bool quiet)
       : report(destination),
         replacements(edits),
         source(source),
         path(std::move(file)),
-        header_budget_ms(header_budget_ms) {}
+        header_budget_ms(header_budget_ms),
+        quiet(quiet) {}
+
+  auto BeginInvocation(clang::CompilerInstance& compiler) -> bool override {
+    if (quiet) {
+      // The base consumer counts diagnostics without printing. Those counts
+      // preserve the error status of a failed parse when output is suppressed.
+      auto consumer = std::make_unique<clang::DiagnosticConsumer>();
+      compiler.getDiagnostics().setClient(consumer.release(), true);
+
+      // ShowCarets also controls Clang's summary, so disable it for quiet reporting.
+      compiler.getDiagnosticOpts().ShowCarets = false;
+    }
+
+    return true;
+  }
 
   auto CreateASTConsumer(clang::CompilerInstance& compiler, llvm::StringRef)
       -> std::unique_ptr<clang::ASTConsumer> override {
@@ -297,6 +314,7 @@ class AnalysisAction : public clang::ASTFrontendAction {
   const std::string& source;
   std::string path;
   unsigned header_budget_ms;
+  bool quiet;
 };
 
 auto Analysis::run(
@@ -305,7 +323,8 @@ auto Analysis::run(
     const std::vector<std::string>& compiler_arguments,
     std::string& rewritten,
     Report& report,
-    unsigned header_budget_ms) -> bool {
+    unsigned header_budget_ms,
+    bool quiet) -> bool {
   clang::tooling::Replacements replacements;
   llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> files(
       llvm::vfs::createPhysicalFileSystem().release());
@@ -325,7 +344,7 @@ auto Analysis::run(
   auto overlay = llvm::makeIntrusiveRefCnt<llvm::vfs::OverlayFileSystem>(files);
   overlay->pushOverlay(input);
   const bool parsed = clang::tooling::runToolOnCodeWithArgs(
-      std::make_unique<AnalysisAction>(report, replacements, source, path, header_budget_ms),
+      std::make_unique<AnalysisAction>(report, replacements, source, path, header_budget_ms, quiet),
       source, overlay, compiler_arguments, path);
   const Policy::Tokens tokens(source);
   Policy::Safety::collect(path, tokens, report);

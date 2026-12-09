@@ -3,6 +3,7 @@
 
 #include "toolchain/format_native/selection.hpp"
 
+#include <cstdlib>
 #include <filesystem>
 #include <set>
 
@@ -16,6 +17,55 @@ static auto selected_source(const std::filesystem::path& path) -> bool {
 static auto generated_directory(const std::filesystem::path& path) -> bool {
   const std::string name = path.filename().string();
   return name.starts_with(".") || name.starts_with("bazel-");
+}
+
+auto Selection::resolve(
+    const std::vector<std::string>& requested,
+    std::vector<std::string>& files,
+    std::string& error) -> bool {
+  std::error_code failure;
+  const auto current = std::filesystem::current_path(failure);
+  if (failure) {
+    error = "Cannot resolve the invocation directory: " + failure.message();
+    return false;
+  }
+
+  const char* workspace = std::getenv("BUILD_WORKSPACE_DIRECTORY");
+  const auto root = workspace != nullptr && workspace[0] != 0
+                        ? std::filesystem::absolute(std::filesystem::path(workspace), failure)
+                        : current;
+  if (failure) {
+    error = "Cannot resolve the workspace directory: " + failure.message();
+    return false;
+  }
+
+  std::vector<std::string> paths;
+  if (requested.empty()) {
+    for (const char* directory : {"source", "validation", "examples", "tests", "benchmarks"}) {
+      const auto path = root / directory;
+      const auto status = std::filesystem::status(path, failure);
+      if (status.type() == std::filesystem::file_type::not_found) {
+        failure.clear();
+        continue;
+      }
+
+      if (failure) {
+        error = "Cannot inspect source directory: " + path.string() + ": " + failure.message();
+        return false;
+      }
+
+      if (std::filesystem::is_directory(status)) {
+        paths.push_back(path.string());
+      }
+    }
+  } else {
+    for (const auto& requested_path : requested) {
+      const std::filesystem::path path(requested_path);
+      paths.push_back((path.is_absolute() ? path : root / path).string());
+    }
+  }
+
+  return gather(paths, files, error);
 }
 
 auto Selection::gather(

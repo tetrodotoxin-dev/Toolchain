@@ -8,10 +8,17 @@
 
 namespace Toolchain::FormatNative {
 
-// Selection expands requested directories into unique C++ source files. It
-// skips generated trees and symbolic links so each file has one writer.
+// Selection discovers C and C++ inputs or expands explicit file and directory
+// paths. Generated trees and symbolic links are excluded from recursive scans.
 class Selection {
  public:
+  // Workspace discovery uses source, validation, examples, tests and benchmarks.
+  // Bazel's workspace directory also anchors explicit relative paths.
+  static auto resolve(
+      const std::vector<std::string>& requested,
+      std::vector<std::string>& files,
+      std::string& error) -> bool;
+
   static auto gather(
       const std::vector<std::string>& requested,
       std::vector<std::string>& files,

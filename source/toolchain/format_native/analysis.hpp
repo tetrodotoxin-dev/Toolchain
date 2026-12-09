@@ -10,9 +10,9 @@
 
 namespace Toolchain::FormatNative {
 
-// Analysis parses one source file with its compiler arguments. Policy findings
-// enter the report separately from the compiler's syntax diagnostics.
-// A single parse produces the rewrites. The repository build validates their output.
+// Analysis parses one source file with its compiler arguments. A single parse
+// produces semantic rewrites. The repository build validates their output.
+// Quiet mode suppresses compiler diagnostics while preserving parse failures.
 class Analysis {
  public:
   static auto run(
@@ -21,7 +21,8 @@ class Analysis {
       const std::vector<std::string>& compiler_arguments,
       std::string& rewritten,
       Report& report,
-      unsigned header_budget_ms) -> bool;
+      unsigned header_budget_ms,
+      bool quiet = false) -> bool;
 };
 
 }  // namespace Toolchain::FormatNative
