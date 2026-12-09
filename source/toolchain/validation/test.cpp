@@ -91,8 +91,12 @@ auto Test::print_character(U32 byte, bool different) -> void {
 }
 
 S32 main(S32 argc, const char* argv[]) {
-  const bool silent =
-      argc == 2 && !strncmp(argv[1], "silent", sizeof("silent"));
+  bool silent = false;
+  if (argc == 2) {
+    const auto argument = convert_cstring(argv[1], sizeof("silent"));
+    silent = Test::equal_bytes(argument, bytes("silent"));
+  }
+
   if (argc > 2 || (argc == 2 && !silent)) {
     fputs("Usage: tests [silent]\n", stderr);
     return 1;

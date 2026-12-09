@@ -4,7 +4,6 @@
 #pragma once
 
 #include <stdio.h>
-#include <string.h>
 
 #include "toolchain/validation/harness.hpp"
 
@@ -78,8 +77,17 @@ class Test {
 
   template <typename Left = char, typename Right = char>
   static auto equal_bytes(Bytes<Left> left, Bytes<Right> right) -> bool {
-    return left.size == right.size &&
-           (!left.size || !memcmp(left.data, right.data, left.size));
+    if (left.size != right.size) {
+      return false;
+    }
+
+    for (CppSize index = 0; index < left.size; ++index) {
+      if (U8(left.data[index]) != U8(right.data[index])) {
+        return false;
+      }
+    }
+
+    return true;
   }
 
   template <typename T>
