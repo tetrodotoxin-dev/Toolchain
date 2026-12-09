@@ -40,16 +40,19 @@ static auto workspace_database(const std::vector<std::string>& files) -> std::st
   return {};
 }
 
-static auto header_arguments(std::vector<std::string>& arguments, std::string& error) -> bool {
+static auto source_arguments(std::vector<std::string>& arguments, bool header, std::string& error)
+    -> bool {
   std::vector<std::string> prefixes;
-  for (std::size_t index = 0; index < arguments.size(); ++index) {
-    const auto& argument = arguments[index];
-    if (argument.starts_with("/Yu") || argument.starts_with("/Yc")) {
-      const auto name = argument.size() > 3
-                            ? argument.substr(3)
-                            : (index + 1 < arguments.size() ? arguments[++index] : "");
-      if (!name.empty()) {
-        prefixes.push_back(std::filesystem::path(name).lexically_normal().generic_string());
+  if (header) {
+    for (std::size_t index = 0; index < arguments.size(); ++index) {
+      const auto& argument = arguments[index];
+      if (argument.starts_with("/Yu") || argument.starts_with("/Yc")) {
+        const auto name = argument.size() > 3
+                              ? argument.substr(3)
+                              : (index + 1 < arguments.size() ? arguments[++index] : "");
+        if (!name.empty()) {
+          prefixes.push_back(std::filesystem::path(name).lexically_normal().generic_string());
+        }
       }
     }
   }
@@ -58,10 +61,17 @@ static auto header_arguments(std::vector<std::string>& arguments, std::string& e
   for (std::size_t index = 0; index < arguments.size(); ++index) {
     const auto& argument = arguments[index];
     if (argument.starts_with("/Yu") || argument.starts_with("/Yc") || argument.starts_with("/Fp")) {
+      // The build compiler and embedded parser can have incompatible PCHs.
+      // CPP analysis keeps forced includes and parses their source instead.
       if (argument.size() == 3 && index + 1 < arguments.size()) {
         ++index;
       }
 
+      continue;
+    }
+
+    if (!header) {
+      retained.push_back(argument);
       continue;
     }
 
@@ -167,10 +177,9 @@ auto Commands::load(
 
     arguments.insert(arguments.end(), extra.begin(), extra.end());
     const auto extension = std::filesystem::path(file).extension();
-    if (extension == ".h" || extension == ".hpp") {
-      if (!header_arguments(arguments, error)) {
-        return false;
-      }
+    const bool header = extension == ".h" || extension == ".hpp";
+    if (!source_arguments(arguments, header, error)) {
+      return false;
     }
 
     commands.push_back(std::move(arguments));

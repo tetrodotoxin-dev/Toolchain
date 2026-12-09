@@ -106,6 +106,32 @@ def main(formatter, database):
         assert "An implementation PCH leaked" not in result.stderr, result.stdout + result.stderr
         assert result.returncode in (0, 1), result.stdout + result.stderr
 
+        # CPP analysis must retain both forced includes while ignoring the
+        # build compiler's PCH. A missing PCH makes accidental loading fail.
+        prefix.write_text("#define PREFIX_VALUE 11\n", encoding="utf-8")
+        implementation = root / "source/sample/core/configured.cpp"
+        implementation.write_text(
+            "static_assert(PREFIX_VALUE == 11);\nstatic_assert(NEEDED == 7);\n",
+            encoding="utf-8",
+        )
+        missing_pch = root / "missing.pch"
+        for creation in ("/Yu", "/Yc"):
+            for separate in (False, True):
+                options = (
+                    [creation, str(prefix), "/Fp", str(missing_pch), "/FI", str(prefix)]
+                    if separate else
+                    [creation + str(prefix), "/Fp" + str(missing_pch), "/FI" + str(prefix)]
+                )
+                result = subprocess.run([
+                    str(formatter), "--no_comment_checks", "--dry-run", str(implementation),
+                    "--", "--driver-mode=cl", "/std:c++latest", "/TP",
+                    *options, "/FI" + str(needed),
+                ], capture_output=True, text=True)
+                assert result.returncode in (0, 1), result.stdout + result.stderr
+                assert "source analysis failed" not in result.stderr, result.stdout + result.stderr
+                assert "error:" not in result.stderr, result.stdout + result.stderr
+                assert not missing_pch.exists()
+
         # A discovered database applies only to this workspace's source tree.
         # Standalone snippets retain the explicit compiler arguments they supply.
         directory = root / ".bin/bin/_format_commands"
