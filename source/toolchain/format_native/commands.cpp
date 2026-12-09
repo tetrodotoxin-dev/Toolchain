@@ -159,9 +159,9 @@ auto Commands::load(
     } else if (extra.empty()) {
       const auto extension = std::filesystem::path(file).extension();
       if (extension == ".c" || extension == ".h") {
-        arguments = {"-std=c17", "-xc"};
+        arguments = {"-std=c17", extension == ".h" ? "-xc-header" : "-xc"};
       } else {
-        arguments = {"-std=c++23", "-xc++"};
+        arguments = {"-std=c++23", extension == ".hpp" ? "-xc++-header" : "-xc++"};
       }
     }
 

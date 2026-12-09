@@ -35,6 +35,11 @@
       "windows": {"platform": "win", "extension": "zip", "sha256": "388e9fab2bc9f94e85b1541e6ae0f1d9a5b9dfa9d756d89a0a3fc7acc052fbd5"}
     }
   },
+  "pcre2": {
+    "version": "10.49",
+    "revision": 1,
+    "sha256": "929f0b20e62879252a15886b06c89f1edef61a363cbd5826fb041080a5e557ae"
+  },
   "node": {
     "version": "22.16.0",
     "revision": 1,

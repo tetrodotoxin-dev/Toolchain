@@ -11,7 +11,7 @@ import tempfile
 
 def run(formatter, path, *options, expected=0):
     result = subprocess.run(
-        [str(formatter), *options, str(path), "--", "-std=c++23", "-xc++"],
+        [str(formatter), "--no_comment_checks", *options, str(path), "--", "-std=c++23", "-xc++"],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -44,7 +44,7 @@ def main(formatter):
             shared.write_text("using Shortcut = int;\nstruct Shared {};\n", encoding="utf-8")
             consumer.write_text('#include "a.hpp"\nShortcut use(Shortcut value) { return value; }\n', encoding="utf-8")
             result = subprocess.run(
-                [str(formatter), "--jobs", str(jobs), str(shared), str(consumer), "--", "-std=c++23"],
+                [str(formatter), "--no_comment_checks", "--jobs", str(jobs), str(shared), str(consumer), "--", "-std=c++23"],
                 capture_output=True, text=True, encoding="utf-8",
             )
             assert result.returncode == 0, result.stdout + result.stderr
@@ -65,13 +65,13 @@ def main(formatter):
         ]), encoding="utf-8")
         for options in [[], ["--check"]]:
             result = subprocess.run(
-                [str(formatter), *options, "--compile-commands", str(database), str(first), str(second)],
+                [str(formatter), "--no_comment_checks", *options, "--compile-commands", str(database), str(first), str(second)],
                 capture_output=True, text=True, encoding="utf-8",
             )
             assert result.returncode == 0, result.stdout + result.stderr
         inherited = database / "first.hpp"
         inherited.write_text('#include "value.h"\nstatic_assert(SELECTED == 1);\nstruct Header {};\n', encoding="utf-8")
-        result = subprocess.run([str(formatter), "--compile-commands", str(database), str(inherited)], capture_output=True, text=True)
+        result = subprocess.run([str(formatter), "--no_comment_checks", "--compile-commands", str(database), str(inherited)], capture_output=True, text=True)
         assert result.returncode == 0, result.stdout + result.stderr
         assert not (database / "first.obj").exists()
         assert not (database / "second.obj").exists()
@@ -87,7 +87,7 @@ def main(formatter):
         )
         for source in [c_source, fusion]:
             for options in [[], ["--check"]]:
-                result = subprocess.run([str(formatter), *options, str(source)], capture_output=True, text=True)
+                result = subprocess.run([str(formatter), "--no_comment_checks", *options, str(source)], capture_output=True, text=True)
                 assert result.returncode == 0, result.stdout + result.stderr
         assert "S32 use(S32 value)" in c_source.read_text(encoding="utf-8")
         run(formatter, fusion)
@@ -129,10 +129,10 @@ def main(formatter):
         implementation.write_text('#include "heavy.hpp"\n', encoding="utf-8")
         run(formatter, implementation, "--header-budget-ms", "1")
         run(formatter, implementation, "--check", "--header-budget-ms", "1")
-        result = subprocess.run([str(formatter), str(wrapper), "--", "-std=c++23", "-include-pch", "missing.pch"], capture_output=True, text=True)
+        result = subprocess.run([str(formatter), "--no_comment_checks", str(wrapper), "--", "-std=c++23", "-include-pch", "missing.pch"], capture_output=True, text=True)
         assert result.returncode == 2 and "Header timing requires source includes" in result.stderr, result.stdout + result.stderr
 
-        result = subprocess.run([str(formatter), str(wrapper), "--", "--driver-mode=cl", "/std:c++latest", "/TP", "/Yumissing.hpp", "/Fpmissing.pch"], capture_output=True, text=True)
+        result = subprocess.run([str(formatter), "--no_comment_checks", str(wrapper), "--", "--driver-mode=cl", "/std:c++latest", "/TP", "/Yumissing.hpp", "/Fpmissing.pch"], capture_output=True, text=True)
         assert result.returncode == 0, result.stdout + result.stderr
 
         paragraphs = root / "paragraphs.cpp"
@@ -712,7 +712,7 @@ def main(formatter):
         assert diagnostic.count("__builtin_unreachable is forbidden") == 2, diagnostic
         assumption = root / "assumption.cpp"
         assumption.write_text("void use(bool ready) { __assume(ready); __assume(false); }\n", encoding="utf-8")
-        result = subprocess.run([str(formatter), "--dry-run", str(assumption), "--", "-std=c++23", "-fms-extensions"], capture_output=True, text=True)
+        result = subprocess.run([str(formatter), "--no_comment_checks", "--dry-run", str(assumption), "--", "-std=c++23", "-fms-extensions"], capture_output=True, text=True)
         assert result.returncode == 1 and result.stderr.count("__builtin_unreachable is forbidden") == 1, result.stdout + result.stderr
 
         memory = root / "memory.cpp"
@@ -729,7 +729,7 @@ def main(formatter):
         assert diagnostic.count("raw allocation belongs") == 3, diagnostic
         c_memory = root / "memory.c"
         c_memory.write_text('void* copy(void* output, const void* input) { return __builtin_memcpy(output, input, 1); }\n', encoding="utf-8")
-        result = subprocess.run([str(formatter), "--dry-run", str(c_memory)], capture_output=True, text=True)
+        result = subprocess.run([str(formatter), "--no_comment_checks", "--dry-run", str(c_memory)], capture_output=True, text=True)
         assert result.returncode == 1 and "raw byte operations belong" in result.stderr, result.stdout + result.stderr
         includes = root / "includes.cpp"
         (root / "string.h").write_text("", encoding="utf-8")
@@ -820,14 +820,14 @@ def main(formatter):
             encoding="utf-8",
         )
         first = subprocess.run(
-            [str(formatter), str(private), "--", "-std=c++23", "-xc++-header"],
+            [str(formatter), "--no_comment_checks", str(private), "--", "-std=c++23", "-xc++-header"],
             capture_output=True,
             text=True,
             encoding="utf-8",
         )
         assert first.returncode == 0, first.stdout + first.stderr
         result = subprocess.run(
-            [str(formatter), "--check", str(private), "--", "-std=c++23", "-xc++-header"],
+            [str(formatter), "--no_comment_checks", "--check", str(private), "--", "-std=c++23", "-xc++-header"],
             capture_output=True,
             text=True,
             encoding="utf-8",

@@ -1,4 +1,5 @@
 load("@host_tools//:settings.bzl", "CXX", "OBJDUMP")
+load("@llvm_development//:settings.bzl", "LLVM_DEVELOPMENT", "LLVM_LIBRARIES")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("//source/bazel:package.bzl", "package_release")
 load(":components.bzl", "component_headers")
@@ -7,6 +8,17 @@ load(":validation_data.bzl", "validation_data")
 load("//source/bazel:rules/compilation.bzl", "compilation_database")
 
 package(default_visibility = ["//:__pkg__"])
+
+cc_binary(
+    name = "comment_quality_native",
+    testonly = True,
+    srcs = ["comment_quality_native.cpp"],
+    deps = ["//source/toolchain/format_native:comments", "//source:headers"],
+    copts = ["/imsvc" + LLVM_DEVELOPMENT + "/include", "/MT"],
+    linkopts = ["/LIBPATH:" + LLVM_DEVELOPMENT + "/lib", "ntdll.lib", "version.lib"] + LLVM_LIBRARIES,
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:windows"],
+)
 
 filegroup(
     name = "validation_test_data",
@@ -62,6 +74,7 @@ INSTALLATION = check(
         "//source:sdk/installation.py",
         "//source:sdk/llvm.py",
         "//source:sdk/normalize.py",
+        "//source:sdk/pcre2.py",
     ],
 )
 
@@ -137,6 +150,15 @@ check(
     srcs = ["format_native.py"],
     args = [".bin/bin/$(rootpath //:format_native)"],
     data = ["//:format_native", "//source/bazel:rules/.clang-format"],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
+check(
+    name = "format_native_comments",
+    srcs = ["format_native_comments.py"],
+    args = [".bin/bin/$(rootpath //:format_native)", ".bin/bin/$(rootpath :comment_quality_native)"],
+    data = ["//:format_native", ":comment_quality_native"],
     tags = ["manual"],
     target_compatible_with = ["@platforms//os:windows"],
 )

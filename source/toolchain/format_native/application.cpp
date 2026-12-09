@@ -12,6 +12,7 @@
 #include <charconv>
 #include <chrono>
 #include <filesystem>
+#include <iomanip>
 #include <iostream>
 #include <string>
 #include <thread>
@@ -22,6 +23,7 @@ using namespace Toolchain::FormatNative;
 static auto usage() -> void {
   std::cout << "Usage: format_native [--check] [--dry-run] [--jobs N] "
                "[--style FILE] [--compile-commands DIRECTORY] [--header-budget-ms N] "
+               "[--no_comment_checks] "
                "FILE_OR_DIRECTORY... [-- COMPILER_ARGS...]\n";
 }
 
@@ -37,6 +39,7 @@ auto Application::run(int count, const char* arguments[]) -> int {
   bool check = false;
   bool dry_run = false;
   bool compiler_section = false;
+  bool comment_checks = true;
 
   for (int index = 1; index < count; ++index) {
     const std::string argument(arguments[index]);
@@ -57,6 +60,8 @@ auto Application::run(int count, const char* arguments[]) -> int {
       dry_run = true;
     } else if (argument == "--dry-run") {
       dry_run = true;
+    } else if (argument == "--no_comment_checks") {
+      comment_checks = false;
     } else if (argument == "--style" && index + 1 < count) {
       configuration = arguments[++index];
     } else if (argument == "--compile-commands" && index + 1 < count) {
@@ -124,14 +129,19 @@ auto Application::run(int count, const char* arguments[]) -> int {
     return 2;
   }
 
-  const auto results = Work::run(files, commands, layout, dry_run, jobs, header_budget_ms);
+  const auto results =
+      Work::run(files, commands, layout, dry_run, jobs, header_budget_ms, comment_checks);
   std::size_t changed = 0;
   std::size_t failed = 0;
   std::size_t findings = 0;
+  std::size_t warnings = 0;
+  Comments::Statistics comments;
   for (const Work::Result& result : results) {
     changed += result.changed;
     failed += result.failed;
     findings += result.report.size();
+    warnings += result.report.warnings();
+    comments.merge(result.report.comments());
     if (!check) {
       result.report.print();
     }
@@ -140,7 +150,16 @@ auto Application::run(int count, const char* arguments[]) -> int {
   const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
       std::chrono::steady_clock::now() - started);
   std::cout << "Native format: " << files.size() << " files, " << changed
-            << (dry_run ? " differ, " : " formatted, ") << findings << " findings, "
-            << elapsed.count() << " ms\n";
+            << (dry_run ? " differ, " : " formatted, ") << findings << " findings\n"
+            << "Violations: " << findings << " (errors: " << findings - warnings
+            << ", warnings: " << warnings << ")\n";
+  if (comment_checks) {
+    std::cout << "Comment quality:\n  Scanned: " << comments.scanned
+              << "\n  Approved: " << comments.approved << "\n  Warning: " << comments.warnings
+              << "\n  Rejected: " << comments.rejected << "\n  Mean comment score: " << std::fixed
+              << std::setprecision(2) << comments.mean() << "/100\n";
+  }
+
+  std::cout << "Elapsed: " << elapsed.count() << " ms\n";
   return findings == 0 && failed == 0 ? 0 : 1;
 }

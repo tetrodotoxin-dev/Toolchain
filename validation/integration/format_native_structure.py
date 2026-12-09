@@ -15,7 +15,7 @@ def run(formatter, root, relative, text, *options, expected=0):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
     result = subprocess.run(
-        [str(formatter), *options, str(path), "--", "-std=c++23", "-xc++", "-I" + str(root / "source")],
+        [str(formatter), "--no_comment_checks", *options, str(path), "--", "-std=c++23", "-xc++", "-I" + str(root / "source")],
         capture_output=True, text=True, encoding="utf-8",
     )
     assert result.returncode == expected, result.stdout + result.stderr
@@ -29,7 +29,7 @@ def main(formatter, database):
         path = Path(record["directory"]) / record["file"]
         assert path.is_file(), path
         result = subprocess.run(
-            [str(formatter), "--dry-run", "--compile-commands", str(database.parent), str(path)],
+            [str(formatter), "--no_comment_checks", "--dry-run", "--compile-commands", str(database.parent), str(path)],
             capture_output=True, text=True, encoding="utf-8",
         )
         assert "source analysis failed" not in result.stderr, result.stdout + result.stderr
@@ -99,7 +99,7 @@ def main(formatter, database):
         point = root / header
         point.write_text("#pragma once\nstatic_assert(NEEDED == 7);\nnamespace Sample::Core { struct Point {}; }\n", encoding="utf-8")
         result = subprocess.run([
-            str(formatter), "--dry-run", str(point), "--", "--driver-mode=cl", "/std:c++latest", "/TP",
+            str(formatter), "--no_comment_checks", "--dry-run", str(point), "--", "--driver-mode=cl", "/std:c++latest", "/TP",
             "/Yu" + str(prefix), "/FI" + str(prefix), "/FI" + str(needed), "/Fpmissing.pch",
         ], capture_output=True, text=True)
         assert "source analysis failed" not in result.stderr, result.stdout + result.stderr
@@ -116,7 +116,7 @@ def main(formatter, database):
             {"directory": str(root), "file": str(path), "arguments": ["clang++", "-DPICKED=17", "-c", str(path), "-o", "unused.o"]},
         ]), encoding="utf-8")
         environment = dict(os.environ, BUILD_WORKSPACE_DIRECTORY=str(root))
-        result = subprocess.run([str(formatter), "--dry-run", str(path)], env=environment, capture_output=True, text=True)
+        result = subprocess.run([str(formatter), "--no_comment_checks", "--dry-run", str(path)], env=environment, capture_output=True, text=True)
         assert "Missing configuration" not in result.stderr and "source analysis failed" not in result.stderr, result.stdout + result.stderr
 
 

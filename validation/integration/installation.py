@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import shutil
 import tempfile
 import threading
 import time
@@ -144,5 +145,38 @@ def verify():
     )
 
 
+def identities():
+    with tempfile.TemporaryDirectory(
+        prefix="installation-identities-", dir=".bin"
+    ) as temporary:
+        directory = Path(temporary)
+        for name in ("tools.json", "windows.json", "linux.json"):
+            shutil.copyfile(Path("source/sdk") / name, directory / name)
+        baseline = installation.specifications(directory, "windows")
+        catalog = json.loads((directory / "tools.json").read_text())
+        catalog["linux"]["revision"] += 1
+        (directory / "tools.json").write_text(json.dumps(catalog))
+        unrelated = installation.specifications(directory, "windows")
+        assert unrelated["pcre2"]["identity"] == baseline["pcre2"]["identity"]
+        catalog["llvm"]["revision"] += 1
+        (directory / "tools.json").write_text(json.dumps(catalog))
+        changed = installation.specifications(directory, "windows")
+        assert changed["pcre2"]["identity"] != baseline["pcre2"]["identity"]
+        assert changed["windows"]["identity"] == baseline["windows"]["identity"]
+        assert (
+            changed["llvm_development"]["identity"]
+            == baseline["llvm_development"]["identity"]
+        )
+        catalog["windows"]["revision"] += 1
+        (directory / "tools.json").write_text(json.dumps(catalog))
+        host_changed = installation.specifications(directory, "windows")
+        assert host_changed["pcre2"]["identity"] != changed["pcre2"]["identity"]
+        assert host_changed["llvm"]["identity"] == changed["llvm"]["identity"]
+    print(
+        "Matcher identity follows its compiler and host SDK without invalidating unrelated installations."
+    )
+
+
 if __name__ == "__main__":
     verify()
+    identities()

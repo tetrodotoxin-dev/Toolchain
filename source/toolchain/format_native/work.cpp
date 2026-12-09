@@ -7,6 +7,7 @@
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/raw_ostream.h"
 #include "toolchain/format_native/analysis.hpp"
+#include "toolchain/format_native/comments/inspection.hpp"
 #include "toolchain/format_native/header.hpp"
 #include "toolchain/format_native/ownership.hpp"
 
@@ -62,7 +63,8 @@ static auto process(
     const std::vector<std::string>& compiler_arguments,
     const Layout& layout,
     bool dry_run,
-    unsigned header_budget_ms) -> Work::Result {
+    unsigned header_budget_ms,
+    bool comment_checks) -> Work::Result {
   Work::Result result;
   std::string source;
   if (!read_file(path, source)) {
@@ -100,6 +102,17 @@ static auto process(
     return result;
   }
 
+  if (comment_checks) {
+    const auto reviewed = Comments::Inspection::collect(path, formatted);
+    for (const auto& verdict : reviewed.verdicts) {
+      result.report.review(verdict);
+    }
+
+    for (const auto& issue : reviewed.issues) {
+      result.report.add(path + ":" + std::to_string(issue.line), issue.message);
+    }
+  }
+
   if (formatted == source) {
     return result;
   }
@@ -125,7 +138,8 @@ auto Work::run(
     const Layout& layout,
     bool dry_run,
     unsigned jobs,
-    unsigned header_budget_ms) -> std::vector<Result> {
+    unsigned header_budget_ms,
+    bool comment_checks) -> std::vector<Result> {
   std::vector<Result> results(files.size());
   std::atomic_size_t next = 0;
   const std::size_t workers = std::min(files.size(), std::max(std::size_t(jobs), std::size_t(1)));
@@ -137,8 +151,9 @@ auto Work::run(
         return;
       }
 
-      results[index] =
-          process(files[index], compiler_arguments[index], layout, dry_run, header_budget_ms);
+      results[index] = process(
+          files[index], compiler_arguments[index], layout, dry_run, header_budget_ms,
+          comment_checks);
     }
   };
 

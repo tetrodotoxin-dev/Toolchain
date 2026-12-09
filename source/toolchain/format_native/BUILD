@@ -1,11 +1,22 @@
 # Copyright (c) 2023-present Matt Kaes and contributors
 
-load("@llvm_development//:settings.bzl", "LLVM_DEVELOPMENT", "LLVM_LIBRARIES")
+load("@llvm_development//:settings.bzl", "LLVM_DEVELOPMENT", "LLVM_LIBRARIES", "PCRE2")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load(":pch.bzl", "formatter_pch")
 
 package(default_visibility = ["//visibility:public"])
+
+cc_library(
+    name = "comments",
+    srcs = glob(["comments/*.cpp"]),
+    hdrs = glob(["comments/*.hpp"]),
+    includes = ["../.."],
+    copts = ["/imsvc" + LLVM_DEVELOPMENT + "/include", "/imsvc" + PCRE2 + "/include", "/MT"],
+    additional_compiler_inputs = ["@llvm_development//:matcher"],
+    linkopts = [PCRE2 + "/lib/pcre2-8-static.lib"],
+    target_compatible_with = ["@platforms//os:windows"],
+)
 
 formatter_pch(
     name = "pch",
@@ -53,6 +64,7 @@ _ANALYSIS_HEADERS = [
 
 cc_library(
     name = "analysis",
+    deps = [":comments"],
     srcs = _ANALYSIS_SOURCES,
     hdrs = _ANALYSIS_HEADERS,
     includes = ["../.."],
@@ -100,5 +112,5 @@ cc_binary(
 
 filegroup(
     name = "sources",
-    srcs = glob(["*.cpp", "*.hpp"]) + ["BUILD", "pch.bzl"],
+    srcs = glob(["**/*.cpp", "**/*.hpp"]) + ["BUILD", "pch.bzl"],
 )

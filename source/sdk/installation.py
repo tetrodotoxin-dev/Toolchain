@@ -53,6 +53,15 @@ def specifications(directory, system):
             json.dumps(record, sort_keys=True, separators=(",", ":")).encode()
         ).hexdigest()
         result[name] = dict(record, identity=identity)
+    if "pcre2" in result:
+        record = result["pcre2"]
+        record.pop("identity")
+        record["dependencies"] = {
+            name: result[name]["identity"] for name in ("llvm", system)
+        }
+        record["identity"] = hashlib.sha256(
+            json.dumps(record, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
     return result
 
 
@@ -67,6 +76,10 @@ def describe(directory):
             / (specification["version"] + "-" + specification["identity"][:16])
         )
         components[name] = dict(specification, path=path.as_posix())
+    if "pcre2" in components:
+        components["pcre2"]["compiler"] = components["llvm"]["path"]
+        components["pcre2"]["resource"] = components["llvm"]["resource"]
+        components["pcre2"]["sdk"] = components[system]["path"]
     return dict(system=system, root=root.as_posix(), components=components)
 
 

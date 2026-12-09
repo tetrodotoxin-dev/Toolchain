@@ -30,7 +30,8 @@ class Work {
       const Layout& layout,
       bool dry_run,
       unsigned jobs,
-      unsigned header_budget_ms) -> std::vector<Result>;
+      unsigned header_budget_ms,
+      bool comment_checks = true) -> std::vector<Result>;
 };
 
 }  // namespace Toolchain::FormatNative

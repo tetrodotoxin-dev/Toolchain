@@ -11,6 +11,7 @@ from pathlib import Path
 import shutil
 import sys
 import tarfile
+import tempfile
 import urllib.request
 import zipfile
 
@@ -18,6 +19,7 @@ import installation
 import llvm
 import llvm_development
 import normalize
+import pcre2
 
 
 @contextmanager
@@ -247,6 +249,27 @@ def populate(name, record, root, destination, system):
         llvm_development.extract(
             download(root, url, pin["sha256"]), destination, asset, system
         )
+    elif name == "pcre2":
+        asset = "pcre2-" + record["version"]
+        url = (
+            "https://github.com/PCRE2Project/pcre2/releases/download/"
+            + asset
+            + "/"
+            + asset
+            + ".tar.gz"
+        )
+        archive = download(root, url, record["sha256"])
+        with tempfile.TemporaryDirectory(prefix="build-", dir=destination) as temporary:
+            source = Path(temporary)
+            extract(archive, source, asset)
+            pcre2.build(
+                source,
+                destination,
+                record["compiler"],
+                record["sdk"],
+                system,
+                record["resource"],
+            )
     elif name == "windows":
         for package in record["packages"]:
             archive = download(root, package["url"], package["sha256"])
@@ -333,6 +356,12 @@ def validate(name, record, destination, system):
             "lib/clang/" + record.get("resource", "") + "/include/" + header
             for header in ("stddef.h", "immintrin.h")
         ],
+        "pcre2": [
+            "include/pcre2.h",
+            "LICENCE.md",
+            "SLJIT-LICENSE",
+            "lib/pcre2-8-static.lib" if system == "windows" else "lib/libpcre2-8.a",
+        ],
         "windows": [
             "include/ucrt/stdio.h",
             "include/um/fileapi.h",
@@ -371,6 +400,10 @@ def remove_tree(path, root):
 
 def install(description, names):
     root = Path(description["root"]).resolve()
+    if "pcre2" in names:
+        # The library identity includes its pinned compiler and host SDK.
+        # Project build overrides do not replace those installation inputs.
+        names = list(dict.fromkeys(["llvm", description["system"], *names]))
     for name in names:
         record = description["components"][name]
         destination = Path(record["path"])

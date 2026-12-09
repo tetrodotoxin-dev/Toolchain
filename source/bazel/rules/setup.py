@@ -40,7 +40,7 @@ def main():
     )
     names = ["llvm"] + sorted(targets)
     if arguments.development:
-        names.append("llvm_development")
+        names.extend(["llvm_development", "pcre2"])
     if "web" in targets:
         names.append("node")
     overrides = description["overrides"]
