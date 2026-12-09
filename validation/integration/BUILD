@@ -20,6 +20,17 @@ cc_binary(
     target_compatible_with = ["@platforms//os:windows"],
 )
 
+cc_binary(
+    name = "comment_patterns_native",
+    testonly = True,
+    srcs = ["comment_patterns_native.cpp"],
+    deps = ["//source/toolchain/format_native:comments", "//source:headers"],
+    copts = ["/MT"],
+    linkopts = ["/LIBPATH:" + LLVM_DEVELOPMENT + "/lib", "ntdll.lib", "version.lib"] + LLVM_LIBRARIES,
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
 filegroup(
     name = "validation_test_data",
     srcs = ["sdk.c"],
@@ -157,8 +168,12 @@ check(
 check(
     name = "format_native_comments",
     srcs = ["format_native_comments.py"],
-    args = [".bin/bin/$(rootpath //:format_native)", ".bin/bin/$(rootpath :comment_quality_native)"],
-    data = ["//:format_native", ":comment_quality_native"],
+    args = [
+        ".bin/bin/$(rootpath //:format_native)",
+        ".bin/bin/$(rootpath :comment_quality_native)",
+        ".bin/bin/$(rootpath :comment_patterns_native)",
+    ],
+    data = ["//:format_native", ":comment_quality_native", ":comment_patterns_native"],
     tags = ["manual"],
     target_compatible_with = ["@platforms//os:windows"],
 )

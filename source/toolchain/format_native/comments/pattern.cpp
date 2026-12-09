@@ -11,20 +11,20 @@
 #include <pcre2.h>
 
 #include <map>
+#include <mutex>
 #include <utility>
 
 using namespace Toolchain::FormatNative;
 
-// Compiled owns one JIT program and its reusable capture storage. The cache
-// belongs to one worker, so matching never shares writable PCRE2 state.
-struct Compiled {
+// Program owns an expression that every worker can match. JIT compilation
+// finishes before publication, so matching leaves the shared program unchanged.
+struct Program {
   pcre2_code* code;
-  pcre2_match_data* data;
 
-  Compiled(const Compiled&) = delete;
-  auto operator=(const Compiled&) -> Compiled& = delete;
+  Program(const Program&) = delete;
+  auto operator=(const Program&) -> Program& = delete;
 
-  Compiled(std::string_view expression, bool insensitive) {
+  Program(std::string_view expression, bool insensitive) {
     int error = 0;
     PCRE2_SIZE offset = 0;
     const unsigned flags = PCRE2_UTF | PCRE2_UCP | (insensitive ? PCRE2_CASELESS : 0);
@@ -41,34 +41,55 @@ struct Compiled {
     if (optimized != 0) {
       llvm::report_fatal_error("Comment JIT compilation failed");
     }
+  }
 
-    data = pcre2_match_data_create_from_pattern(code, nullptr);
+  ~Program() { pcre2_code_free(code); }
+};
+
+static auto shared_program(std::string_view expression, bool insensitive) -> const Program& {
+  static std::map<std::pair<std::string, bool>, Program> programs;
+  static std::mutex mutex;
+  const std::lock_guard lock(mutex);
+  return programs.try_emplace({std::string(expression), insensitive}, expression, insensitive)
+      .first->second;
+}
+
+// Matcher gives each worker its own capture storage so simultaneous matches
+// cannot overwrite each other's results.
+struct Matcher {
+  const Program& program;
+  pcre2_match_data* data;
+
+  Matcher(const Matcher&) = delete;
+  auto operator=(const Matcher&) -> Matcher& = delete;
+
+  Matcher(std::string_view expression, bool insensitive)
+      : program(shared_program(expression, insensitive)) {
+
+    data = pcre2_match_data_create_from_pattern(program.code, nullptr);
     if (data == nullptr) {
       llvm::report_fatal_error("Comment capture allocation failed");
     }
   }
 
-  ~Compiled() {
-    pcre2_match_data_free(data);
-    pcre2_code_free(code);
-  }
+  ~Matcher() { pcre2_match_data_free(data); }
 };
 
-static auto compiled(std::string_view expression, bool insensitive) -> Compiled& {
-  thread_local std::map<std::pair<std::string, bool>, Compiled> expressions;
+static auto compiled(std::string_view expression, bool insensitive) -> Matcher& {
+  thread_local std::map<std::pair<std::string, bool>, Matcher> expressions;
   return expressions.try_emplace({std::string(expression), insensitive}, expression, insensitive)
       .first->second;
 }
 
 static auto match_at(
-    Compiled& value,
+    Matcher& value,
     std::string_view text,
     std::size_t offset,
     Comments::Pattern::Match* output,
     bool validated = false) -> bool {
   const auto* bytes = text.empty() ? "" : text.data();
   const int result = pcre2_match(
-      value.code, reinterpret_cast<PCRE2_SPTR>(bytes), text.size(), offset,
+      value.program.code, reinterpret_cast<PCRE2_SPTR>(bytes), text.size(), offset,
       validated ? PCRE2_NO_UTF_CHECK : 0, value.data, nullptr);
   if (result == PCRE2_ERROR_NOMATCH) {
     return false;

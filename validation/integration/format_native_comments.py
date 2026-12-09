@@ -229,7 +229,8 @@ def scale(formatter, root):
 
 
 if __name__ == "__main__":
-    formatter, helper = map(lambda path: Path(path).resolve(), sys.argv[1:])
+    formatter, helper, patterns = map(lambda path: Path(path).resolve(), sys.argv[1:])
+    subprocess.run([str(patterns)], check=True, timeout=30)
     with tempfile.TemporaryDirectory(prefix="native-comments-") as temporary:
         root = Path(temporary)
         classifier = model()
