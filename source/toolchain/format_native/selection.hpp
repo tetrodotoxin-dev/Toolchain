@@ -9,7 +9,9 @@
 namespace Toolchain::FormatNative {
 
 // Selection discovers C and C++ inputs or expands explicit file and directory
-// paths. Generated trees and symbolic links are excluded from recursive scans.
+// paths. Recursive scans preserve validation/data because fixtures may be malformed.
+// Selecting a fixture file or directory explicitly opts into formatting it.
+// Generated trees and symbolic links are excluded from recursive scans.
 class Selection {
  public:
   // Bazel's workspace directory takes precedence over the invocation directory.
@@ -23,6 +25,7 @@ class Selection {
       std::string& error) -> bool;
 
   static auto gather(
+      const std::string& root,
       const std::vector<std::string>& requested,
       std::vector<std::string>& files,
       std::string& error) -> bool;

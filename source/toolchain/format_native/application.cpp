@@ -28,6 +28,7 @@ static auto usage() -> void {
                "       format_native [--style FILE] --export-configuration PATH\n"
                "       format_native [--style FILE] --stdin FILE\n"
                "Default and --all: discover workspace sources.\n"
+               "Recursive scans skip validation/data; select fixtures explicitly to format them.\n"
                "--check: apply formatting and print only the summary.\n"
                "--dry-run: report differences without writing files.\n";
 }

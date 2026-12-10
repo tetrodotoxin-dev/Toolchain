@@ -125,6 +125,44 @@ def discovery(formatter, style, root):
     invoke(formatter, style, root, str(selected[0]), str(selected[0]))
 
 
+def fixtures(formatter, style, root):
+    authored = [
+        write(root, relative, f"auto use_{index}()->void{{}}\n")
+        for index, relative in enumerate(
+            (
+                "source/sample/data/value.cpp",
+                "validation/tests/value.cpp",
+                "validation/integration/helper.cpp",
+                "validation/database/value.cpp",
+            )
+        )
+    ]
+    inputs = [
+        write(root, "validation/data/explicit.cpp", "auto input()->void{}\n"),
+        write(root, "validation/data/format/before.cpp", "auto before()->void{}\n"),
+        write(root, "validation/data/nested/broken.hpp", "auto broken( -> void {\n"),
+    ]
+    inputs[-1].write_bytes(b"\xff\x00auto broken( -> void {\r\n")
+    originals = {path: path.read_bytes() for path in authored + inputs}
+    selections = [((), 4), (("--all",), 4), (("validation",), 3), ((".",), 4)]
+    if os.name == "nt":
+        selections.append((("VALIDATION",), 3))
+    for arguments, count in selections:
+        for path in authored:
+            path.write_bytes(originals[path])
+        result = invoke(formatter, style, root, *arguments)
+        assert f"{count} files" in result.stdout, result.stdout + result.stderr
+        assert all(path.read_bytes() == originals[path] for path in inputs)
+        assert all(path.read_bytes() != originals[path] for path in authored[1:])
+
+    invoke(formatter, style, root, str(inputs[0]))
+    assert inputs[0].read_bytes() != originals[inputs[0]]
+    assert all(path.read_bytes() == originals[path] for path in inputs[1:])
+    invoke(formatter, style, root, "validation/data/format")
+    assert inputs[1].read_bytes() != originals[inputs[1]]
+    assert inputs[-1].read_bytes() == originals[inputs[-1]]
+
+
 def workspace(formatter, style, root):
     project = root / "workspace"
     source = write(
@@ -178,10 +216,11 @@ if __name__ == "__main__":
     style = Path("source/bazel/rules/.clang-format").resolve()
     with tempfile.TemporaryDirectory(prefix="native-cli-") as temporary:
         root = Path(temporary)
-        for name in ("modes", "discovery", "workspace", "arguments"):
+        for name in ("modes", "discovery", "fixtures", "workspace", "arguments"):
             (root / name).mkdir()
         modes(formatter, style, root / "modes")
         discovery(formatter, style, root / "discovery")
+        fixtures(formatter, style, root / "fixtures")
         workspace(formatter, style, root / "workspace")
         arguments(formatter, style, root / "arguments")
     print(

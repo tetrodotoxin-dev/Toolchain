@@ -56,7 +56,9 @@ def format():
     """Declare :format using the shared native tool and actual compiler flags.
 
     File and directory arguments select a mutable subset; no arguments or --all
-    select the standard source directories. --dry-run preserves source files.
+    select the standard source directories. Recursive scans skip validation/data;
+    select a fixture file or directory explicitly to format it.
+    --dry-run preserves source files.
     --check still applies edits but prints only violation, comment and time totals.
     Toolchain development builds its own executable. Other repositories use the
     checksum-verified executable installed once by :setup.

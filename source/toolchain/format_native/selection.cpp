@@ -72,15 +72,18 @@ auto Selection::resolve(
     }
   }
 
-  return gather(paths, files, error);
+  return gather(root, paths, files, error);
 }
 
 auto Selection::gather(
+    const std::string& root,
     const std::vector<std::string>& requested,
     std::vector<std::string>& files,
     std::string& error) -> bool {
   std::set<std::string> unique;
   try {
+    const auto test_data = std::filesystem::path(root) / "validation" / "data";
+    const bool has_test_data = std::filesystem::is_directory(test_data);
     for (const std::string& name : requested) {
       const std::filesystem::path path(name);
       if (std::filesystem::is_symlink(path)) {
@@ -110,7 +113,16 @@ auto Selection::gather(
         if (entry.is_symlink()) {
           current.disable_recursion_pending();
         } else if (entry.is_directory()) {
-          if (generated_directory(entry.path())) {
+          bool fixture = false;
+          if (has_test_data) {
+
+            // Directory identity also recognizes Windows path casing. Fixtures
+            // may be malformed, so discovery must stop before reading them.
+            fixture = std::filesystem::equivalent(entry.path(), test_data);
+          }
+
+          const bool generated = generated_directory(entry.path());
+          if (generated || fixture) {
             current.disable_recursion_pending();
           }
         } else {

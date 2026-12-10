@@ -4,6 +4,7 @@
 "use strict";
 
 const vscode = require("vscode");
+const path = require("path");
 const client = require("./client");
 
 // Keep findings beside the revision that produced them. The editor owns edits,
@@ -16,6 +17,15 @@ function activate(context) {
     async provideDocumentFormattingEdits(document, options, token) {
       const folder = vscode.workspace.getWorkspaceFolder(document.uri);
       if (!folder || !vscode.workspace.isTrusted) { return []; }
+
+      // Saving a fixture must preserve its input, including deliberate errors.
+      const relative = path.relative(folder.uri.fsPath, document.uri.fsPath);
+      const spelling = process.platform === "win32" ? relative.toLowerCase() : relative;
+      const segments = spelling.split(path.sep);
+      if (segments[0] === "validation" && segments[1] === "data") {
+        findings.delete(document.uri);
+        return [];
+      }
       const configuration = vscode.workspace.getConfiguration("tetrodotoxin.formatter", document.uri);
       const executable = configuration.get("executable");
       const style = configuration.get("style");

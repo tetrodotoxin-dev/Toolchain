@@ -5,6 +5,7 @@
 
 const assert = require("assert");
 const Module = require("module");
+const path = require("path");
 
 class CancellationTokenSource {
   constructor() {
@@ -66,6 +67,22 @@ async function verify() {
       positionAt: (index) => index,
     };
     const token = new CancellationTokenSource().token;
+    const ordinary = document.uri;
+    const fixtures = ["validation/data/input.cpp", "validation/data/nested/input.hpp"];
+    if (process.platform === "win32") { fixtures.push("VALIDATION/DATA/input.cpp"); }
+    for (const fixture of fixtures) {
+      document.uri = { fsPath: path.join("project", fixture), toString: () => fixture };
+      const previous = pending;
+      const edits = provider.provideDocumentFormattingEdits(document, {}, token);
+      assert.strictEqual(pending, previous);
+      assert.deepStrictEqual(await edits, []);
+    }
+    document.uri = ordinary;
+    document.uri = { fsPath: path.join("project", "validation/database/value.cpp"), toString: () => "nearby" };
+    const nearby = provider.provideDocumentFormattingEdits(document, {}, token);
+    resolve({ output: "formatted helper", diagnostics: "" });
+    assert.strictEqual((await nearby)[0].text, "formatted helper");
+    document.uri = ordinary;
     const stale = provider.provideDocumentFormattingEdits(document, {}, token);
     assert.strictEqual(pending[3], "unsaved text");
     document.version = 2;
@@ -89,7 +106,7 @@ async function verify() {
   } finally {
     Module._load = original;
   }
-  console.log("Editor rejects stale revisions, cancels older parses and preserves unsaved input.");
+  console.log("Editor preserves fixtures and unsaved input, rejects stale revisions and cancels older parses.");
 }
 
 verify().catch((error) => { console.error(error); process.exitCode = 1; });
