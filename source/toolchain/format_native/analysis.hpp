@@ -5,6 +5,7 @@
 
 #include "toolchain/format_native/report.hpp"
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -20,7 +21,7 @@ class Analysis {
       const std::vector<std::string>& compiler_arguments,
       std::string& rewritten,
       Report& report,
-      unsigned header_budget_ms,
+      std::size_t& header_parse_ms,
       bool quiet = false) -> bool;
 };
 

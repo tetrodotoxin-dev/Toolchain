@@ -6,6 +6,7 @@
 #include "toolchain/format_native/layout.hpp"
 #include "toolchain/format_native/report.hpp"
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -21,10 +22,14 @@ class Work {
     bool changed = false;
     bool failed = false;
     std::string formatted;
+    std::size_t header_parse_ms = 0;
+    unsigned header_budget_ms = 0;
+    std::string timing_source;
   };
 
   // Format a buffer revision without writing it to disk. Editor clients
   // apply the returned text only while that revision is still current.
+  // Batch callers defer timing confirmation until their other parsers finish.
   static auto rewrite(
       const std::string& path,
       const std::string& source,
@@ -32,7 +37,8 @@ class Work {
       const Layout& layout,
       unsigned header_budget_ms,
       bool comment_checks,
-      bool quiet) -> Result;
+      bool quiet,
+      bool defer_timing = false) -> Result;
 
   static auto run(
       const std::vector<std::string>& files,

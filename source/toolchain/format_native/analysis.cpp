@@ -79,7 +79,7 @@ class AnalysisConsumer : public clang::ASTConsumer {
       const std::string& source,
       std::string file,
       clang::Preprocessor& processor,
-      unsigned header_budget_ms)
+      std::size_t& header_parse_ms)
       : report(destination),
         replacements(edits),
         source(source),
@@ -93,7 +93,7 @@ class AnalysisConsumer : public clang::ASTConsumer {
             FriendFindings(destination)),
 
         preprocessor(processor),
-        header_budget_ms(header_budget_ms) {
+        header_parse_ms(header_parse_ms) {
     friend_rule.registerMatchers(&finder);
     finder.addMatcher(
         clang::ast_matchers::typedefNameDecl(clang::ast_matchers::isExpansionInMainFile())
@@ -223,15 +223,10 @@ class AnalysisConsumer : public clang::ASTConsumer {
     }
 
     const bool header = path.ends_with(".hpp") || path.ends_with(".h");
-    if (header && header_budget_ms != 0) {
+    if (header) {
       const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
           std::chrono::steady_clock::now() - parse_started);
-      if (elapsed.count() > header_budget_ms) {
-        report.add(
-            path, "header parsing took " + std::to_string(elapsed.count()) + " ms, exceeding the " +
-                      std::to_string(header_budget_ms) +
-                      " ms budget; this includes transitive headers");
-      }
+      header_parse_ms = std::size_t(elapsed.count());
     }
 
     finder.matchAST(context);
@@ -267,7 +262,7 @@ class AnalysisConsumer : public clang::ASTConsumer {
   clang::tooling::Transformer friend_rule;
   clang::ast_matchers::MatchFinder finder;
   clang::Preprocessor& preprocessor;
-  unsigned header_budget_ms;
+  std::size_t& header_parse_ms;
   const std::chrono::steady_clock::time_point parse_started = std::chrono::steady_clock::now();
 };
 
@@ -278,13 +273,13 @@ class AnalysisAction : public clang::ASTFrontendAction {
       clang::tooling::Replacements& edits,
       const std::string& source,
       std::string file,
-      unsigned header_budget_ms,
+      std::size_t& header_parse_ms,
       bool quiet)
       : report(destination),
         replacements(edits),
         source(source),
         path(std::move(file)),
-        header_budget_ms(header_budget_ms),
+        header_parse_ms(header_parse_ms),
         quiet(quiet) {}
 
   auto BeginInvocation(clang::CompilerInstance& compiler) -> bool override {
@@ -306,7 +301,7 @@ class AnalysisAction : public clang::ASTFrontendAction {
     Memory::observe(compiler.getPreprocessor(), report);
     Structure::observe(compiler.getPreprocessor(), path, source, report);
     return std::make_unique<AnalysisConsumer>(
-        report, replacements, source, path, compiler.getPreprocessor(), header_budget_ms);
+        report, replacements, source, path, compiler.getPreprocessor(), header_parse_ms);
   }
 
  private:
@@ -314,7 +309,7 @@ class AnalysisAction : public clang::ASTFrontendAction {
   clang::tooling::Replacements& replacements;
   const std::string& source;
   std::string path;
-  unsigned header_budget_ms;
+  std::size_t& header_parse_ms;
   bool quiet;
 };
 
@@ -324,8 +319,10 @@ auto Analysis::run(
     const std::vector<std::string>& compiler_arguments,
     std::string& rewritten,
     Report& report,
-    unsigned header_budget_ms,
+    std::size_t& header_parse_ms,
     bool quiet) -> bool {
+  header_parse_ms = 0;
+
   clang::tooling::Replacements replacements;
   llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> files(
       llvm::vfs::createPhysicalFileSystem().release());
@@ -347,7 +344,7 @@ auto Analysis::run(
   overlay->pushOverlay(input);
 
   const bool parsed = clang::tooling::runToolOnCodeWithArgs(
-      std::make_unique<AnalysisAction>(report, replacements, source, path, header_budget_ms, quiet),
+      std::make_unique<AnalysisAction>(report, replacements, source, path, header_parse_ms, quiet),
       source, overlay, compiler_arguments, path);
   const Policy::Tokens tokens(source);
   Policy::Safety::collect(path, tokens, report);

@@ -4,6 +4,7 @@
 
 from pathlib import Path
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -76,11 +77,49 @@ def macro_comments(formatter, root):
     print(f"Macro paragraphs: {len(expected)} cases and repeated formatting passed.")
 
 
+def timing_checks(formatter, root):
+    fast = root / "timing_fast.hpp"
+    fast.write_text(
+        '#pragma message("timing normal probe")\nstruct Fast {};\n', encoding="utf-8"
+    )
+    diagnostic = run(formatter, fast)
+    assert diagnostic.count("warning: timing normal probe") == 1, diagnostic
+
+    paths = []
+    for name in ("A", "B"):
+        path = root / f"timing_{name}.hpp"
+        path.write_text(
+            f'#pragma message("timing {name} probe")\nstruct Timed{name} {{\n'
+            + "".join(f"int field_{index};\n" for index in range(6000))
+            + "};\n",
+            encoding="utf-8",
+        )
+        run(formatter, path)
+        paths.append(path)
+    original = [path.read_bytes() for path in paths]
+    for jobs, reporting in ((1, []), (4, ["--check"])):
+        result = subprocess.run(
+            [str(formatter), "--no_comment_checks", "--dry-run", "--jobs", str(jobs),
+             "--header-budget-ms", "1", *reporting, *map(str, paths), "--", "-std=c++23"],
+            capture_output=True, text=True, encoding="utf-8",
+        )
+        assert result.returncode == 1, result.stdout + result.stderr
+        assert "Violations: 2" in result.stdout, result.stdout
+        if reporting:
+            assert not result.stderr, result.stderr
+        else:
+            assert re.findall(r"warning: timing ([AB]) probe", result.stderr) == ["A", "B", "A", "B"], result.stderr
+            assert result.stderr.count("header parsing took") == 2, result.stderr
+        assert [path.read_bytes() for path in paths] == original
+    print("Header timing: normal parses run once; overruns confirm after the batch.")
+
+
 def main(formatter):
     with tempfile.TemporaryDirectory(prefix="tetro-native-format-") as temporary:
         root = Path(temporary)
 
         macro_comments(formatter, root)
+        timing_checks(formatter, root)
 
         dependent = root / "dependent.cpp"
         dependent.write_text(

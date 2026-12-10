@@ -59,6 +59,38 @@ static auto write_file(const std::string& path, const std::string& source) -> bo
   return true;
 }
 
+static auto confirm_header(
+    const std::string& path,
+    const std::string& source,
+    const std::vector<std::string>& compiler_arguments,
+    bool quiet,
+    Work::Result& result) -> void {
+  if (result.failed || result.header_budget_ms == 0 ||
+      result.header_parse_ms <= result.header_budget_ms) {
+    return;
+  }
+
+  // A wall clock overrun can come from competing workers. Parse the same input
+  // and flags again after the batch finishes before rejecting the header.
+  Report confirmation;
+  std::string rewritten;
+  if (!Analysis::run(
+          path, source, compiler_arguments, rewritten, confirmation, result.header_parse_ms,
+          quiet)) {
+    result.report.add(path, "header timing confirmation failed");
+    result.failed = true;
+    result.changed = false;
+    return;
+  }
+
+  if (result.header_parse_ms > result.header_budget_ms) {
+    result.report.add(
+        path, "header parsing took " + std::to_string(result.header_parse_ms) +
+                  " ms, exceeding the " + std::to_string(result.header_budget_ms) +
+                  " ms budget; this includes transitive headers");
+  }
+}
+
 auto Work::rewrite(
     const std::string& path,
     const std::string& source,
@@ -66,7 +98,8 @@ auto Work::rewrite(
     const Layout& layout,
     unsigned header_budget_ms,
     bool comment_checks,
-    bool quiet) -> Result {
+    bool quiet,
+    bool defer_timing) -> Result {
   Result result;
   const Ownership owner(path);
   if (!owner.verify(path, source, result.report)) {
@@ -82,8 +115,10 @@ auto Work::rewrite(
   }
 
   std::string rewritten;
-  const unsigned budget = owner.header_budget(header_budget_ms);
-  if (!Analysis::run(path, headed, compiler_arguments, rewritten, result.report, budget, quiet)) {
+  result.header_budget_ms = owner.header_budget(header_budget_ms);
+  if (!Analysis::run(
+          path, headed, compiler_arguments, rewritten, result.report, result.header_parse_ms,
+          quiet)) {
     result.report.add(path, "source analysis failed");
     result.failed = true;
     return result;
@@ -115,6 +150,14 @@ auto Work::rewrite(
 
   result.changed = formatted != source;
   result.formatted = std::move(formatted);
+  if (defer_timing) {
+    if (result.header_budget_ms != 0 && result.header_parse_ms > result.header_budget_ms) {
+      result.timing_source = std::move(headed);
+    }
+  } else {
+    confirm_header(path, headed, compiler_arguments, quiet, result);
+  }
+
   return result;
 }
 
@@ -168,7 +211,7 @@ auto Work::run(
         Result& result = results[index];
         result = rewrite(
             files[index], source, compiler_arguments[index], layout, header_budget_ms,
-            comment_checks, quiet);
+            comment_checks, quiet, true);
         if (dry_run && result.changed) {
           result.report.add(files[index], "formatting differs");
         }
@@ -186,6 +229,12 @@ auto Work::run(
     }
 
     first = last;
+  }
+
+  for (std::size_t index = 0; index < results.size(); ++index) {
+    confirm_header(
+        files[index], results[index].timing_source, compiler_arguments[index], quiet,
+        results[index]);
   }
 
   for (std::size_t index = 0; !dry_run && index < results.size(); ++index) {
