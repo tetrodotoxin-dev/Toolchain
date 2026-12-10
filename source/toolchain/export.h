@@ -6,30 +6,45 @@
 
 // C linkage gives function declarations the same symbol name in C and C++.
 // Export and hidden annotations select symbol visibility independently.
+
 #ifdef __cplusplus
+
 #define C_LINKAGE extern "C"
+
 #else
+
 #define C_LINKAGE
+
 #endif
 
 // Export annotations give every SDK one public symbol vocabulary. ELF uses
 // default visibility while Windows uses `__declspec` so the library publishes
 // the same interface without a separate `.def` file.
+
 #if defined(_WIN32)
+
 #define TOOLCHAIN_EXPORT __declspec(dllexport)
 #define TOOLCHAIN_IMPORT __declspec(dllimport)
+
 #else
+
 #define TOOLCHAIN_EXPORT __attribute__((visibility("default")))
 #define TOOLCHAIN_IMPORT __attribute__((visibility("default")))
+
 #endif
 
 // Hidden symbols remain available throughout their own executable or shared
 // library. ELF binds those references locally while Windows keeps declarations
 // private by omitting export annotations and using explicit export tables.
+
 #if defined(_WIN32)
+
 #define HIDDEN
+
 #else
+
 #define HIDDEN __attribute__((visibility("hidden")))
+
 #endif
 
 // A recognized flag expands to a pair whose second argument is the annotation.
@@ -53,7 +68,6 @@
 #define EXPORTED(project)                         \
   TOOLCHAIN_DETAIL_LOOKUP(                        \
       TOOLCHAIN_DETAIL_STATIC_, project##_STATIC, \
-      TOOLCHAIN_DETAIL_LOOKUP(                    \
-          TOOLCHAIN_DETAIL_EXPORT_, project##_EXPORT, TOOLCHAIN_IMPORT))
+      TOOLCHAIN_DETAIL_LOOKUP(TOOLCHAIN_DETAIL_EXPORT_, project##_EXPORT, TOOLCHAIN_IMPORT))
 
 #endif

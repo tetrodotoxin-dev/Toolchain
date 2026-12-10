@@ -37,6 +37,7 @@ exports_files(
         "comment_quality/corpus.jsonl",
         "comment_quality/native.jsonl",
         "format_native/data.h.txt",
+        "sdk/archive_consumer.c",
         "sdk/toolchain.build.tpl",
     ],
 )

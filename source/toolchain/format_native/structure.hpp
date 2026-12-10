@@ -12,7 +12,6 @@
 #include <vector>
 
 namespace Toolchain::FormatNative {
-
 // Structure matches source ownership to its file, namespace and primary type.
 // Public headers publish their owning type. Implementation imports stop at the
 // project and module so names retain the remaining namespace qualification.

@@ -38,5 +38,4 @@ auto Clock::time_ns() const -> U64 {
   return seconds * 1'000'000'000 + nanoseconds;
 
 #endif
-
 }

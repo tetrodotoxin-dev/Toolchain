@@ -20,6 +20,7 @@ struct BenchmarkFixture {
   U32 values[64] = {};
 
   BenchmarkFixture() { puts("benchmark fixture constructed"); }
+
   ~BenchmarkFixture() {
     printf(
         "benchmark fixture destroyed: init=%u setup=%u run=%u teardown=%u "
@@ -30,8 +31,8 @@ struct BenchmarkFixture {
 
 static BenchmarkFixture fixture;
 static const auto read_events = [] { return fixture.events; };
-static const bool registered =
-    Benchmark::register_counter("Events", read_events);
+
+static const bool registered = Benchmark::register_counter("Events", read_events);
 static Harness Arithmetic = {
   .name = "Arithmetic",
   .init = [] { ++fixture.initializations; },

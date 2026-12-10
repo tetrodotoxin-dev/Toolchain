@@ -12,7 +12,6 @@
 #include <vector>
 
 namespace Toolchain::FormatNative {
-
 // Aliases expands type shortcuts at the declarations that reference them.
 //
 // Public associated types and typedefs in C headers define API vocabulary and

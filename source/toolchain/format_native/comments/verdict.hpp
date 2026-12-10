@@ -9,7 +9,6 @@
 #include <vector>
 
 namespace Toolchain::FormatNative::Comments {
-
 // Verdict records the evidence behind one comment score. Scores describe
 // review signals rather than authorship or proof that a contract is correct.
 struct Verdict {

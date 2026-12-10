@@ -10,7 +10,6 @@
 #include <vector>
 
 namespace Toolchain::FormatNative {
-
 // Report collects source findings and comment statistics for one file.
 // Accepted comments contribute to statistics without adding a finding.
 // Every finding retains its location and severity for editor diagnostics.

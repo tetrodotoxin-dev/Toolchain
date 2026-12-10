@@ -11,7 +11,6 @@
 #include <vector>
 
 namespace Toolchain::FormatNative {
-
 // Forbidden rejects `wchar_t`, wide literals, `mutable` and unreachable assertions.
 // Resolved declarations keep aliases and function pointers from hiding the
 // forbidden type or operation. Forward declarations require the owning header.

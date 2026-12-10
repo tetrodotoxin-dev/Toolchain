@@ -15,6 +15,7 @@
 #include <atomic>
 #include <fstream>
 #include <iterator>
+#include <numeric>
 #include <thread>
 #include <utility>
 
@@ -31,7 +32,6 @@ static auto read_file(const std::string& path, std::string& source) -> bool {
 }
 
 static auto write_file(const std::string& path, const std::string& source) -> bool {
-
   // Keep the original source intact until the complete replacement is ready.
   auto temporary = llvm::sys::fs::TempFile::create(path + ".%%%%%%.tmp");
   if (!temporary) {
@@ -128,41 +128,64 @@ auto Work::run(
     bool comment_checks,
     bool quiet) -> std::vector<Result> {
   std::vector<Result> results(files.size());
-  std::atomic_size_t next = 0;
-  const std::size_t workers = std::min(files.size(), std::max(std::size_t(jobs), std::size_t(1)));
+  std::vector<std::size_t> order(files.size());
+  std::iota(order.begin(), order.end(), 0);
 
-  auto worker = [&]() {
-    while (true) {
-      const std::size_t index = next.fetch_add(1);
-      if (index >= files.size()) {
-        return;
-      }
-
-      std::string source;
-      if (!read_file(files[index], source)) {
-        results[index].report.add(files[index], "cannot read source");
-        results[index].failed = true;
-        continue;
-      }
-
-      Result& result = results[index];
-      result = rewrite(
-          files[index], source, compiler_arguments[index], layout, header_budget_ms, comment_checks,
-          quiet);
-      if (dry_run && result.changed) {
-        result.report.add(files[index], "formatting differs");
-      }
-    }
+  // Parse budgeted headers before implementation files so concurrent LLVM work
+  // does not inflate their timings. Each group still runs in parallel.
+  const auto budgeted = [&](std::size_t index) {
+    const auto& path = files[index];
+    const bool header = path.ends_with(".hpp") || path.ends_with(".h");
+    return header && Ownership(path).header_budget(header_budget_ms) != 0;
   };
 
-  std::vector<std::thread> threads;
-  threads.reserve(workers);
-  for (std::size_t index = 0; index < workers; ++index) {
-    threads.emplace_back(worker);
-  }
+  const auto split = std::stable_partition(order.begin(), order.end(), budgeted);
+  const std::size_t headers = std::size_t(split - order.begin());
 
-  for (std::thread& thread : threads) {
-    thread.join();
+  std::size_t first = 0;
+  for (const std::size_t last : {headers, files.size()}) {
+    if (first == last) {
+      continue;
+    }
+
+    std::atomic_size_t next = first;
+    const std::size_t workers = std::min(last - first, std::max(std::size_t(jobs), std::size_t(1)));
+    auto worker = [&]() {
+      while (true) {
+        const std::size_t slot = next.fetch_add(1);
+        if (slot >= last) {
+          return;
+        }
+
+        const std::size_t index = order[slot];
+        std::string source;
+        if (!read_file(files[index], source)) {
+          results[index].report.add(files[index], "cannot read source");
+          results[index].failed = true;
+          continue;
+        }
+
+        Result& result = results[index];
+        result = rewrite(
+            files[index], source, compiler_arguments[index], layout, header_budget_ms,
+            comment_checks, quiet);
+        if (dry_run && result.changed) {
+          result.report.add(files[index], "formatting differs");
+        }
+      }
+    };
+
+    std::vector<std::thread> threads;
+    threads.reserve(workers);
+    for (std::size_t index = 0; index < workers; ++index) {
+      threads.emplace_back(worker);
+    }
+
+    for (std::thread& thread : threads) {
+      thread.join();
+    }
+
+    first = last;
   }
 
   for (std::size_t index = 0; !dry_run && index < results.size(); ++index) {

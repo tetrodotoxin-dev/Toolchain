@@ -6,7 +6,6 @@
 #include "toolchain/toolchain.h"
 
 namespace Toolchain::Validation {
-
 // Clock reads the host monotonic counter in nanoseconds. Values share an
 // unspecified epoch and support elapsed time subtraction within one process.
 // Wall clock adjustments therefore cannot move validation deadlines or

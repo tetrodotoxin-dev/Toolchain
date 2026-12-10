@@ -12,7 +12,6 @@
 #include <vector>
 
 namespace Toolchain::FormatNative {
-
 // Returns moves explicit C++ result types after the function parameters.
 // Method qualifiers stay attached to the function, and C linkage retains its
 // C declaration spelling. Deduced results retain auto because a closure can

@@ -27,6 +27,7 @@ struct BenchmarkInstance {
 // The fixed capacities bound startup and measurement work, while constinit
 // completes initialization before benchmark constructors begin registering.
 static constinit BenchmarkInstance benchmarks[1024] = {};
+
 static CppSize count = 0;
 static U64 samples[4096];
 static U64 sample_start = 0;
@@ -39,6 +40,7 @@ Benchmark::Benchmark(const Harness& harness, Bytes<> name, BenchmarkFunc run) {
   }
 
   benchmarks[count] = {&harness, name, run};
+
   ++count;
 }
 
@@ -71,8 +73,8 @@ auto Benchmark::end_time() -> void {
 
 static auto output_break() -> void {
   printf(
-      "%s[==============================================================]%s\n",
-      dim_color, clear_color);
+      "%s[==============================================================]%s\n", dim_color,
+      clear_color);
 }
 
 static auto matches(Bytes<> name, Bytes<> prefix) -> bool {
@@ -206,9 +208,9 @@ static auto measure(const BenchmarkInstance& benchmark, CppSize width) -> void {
   fputs("  ", stdout);
   output_name(benchmark.name, width);
   printf(
-      " %s%10.3f%s %10.3f %s%10.3f%s", fast_color, average(0, tenth),
-      clear_color, average(tenth, sample_count - tenth), slow_color,
-      average(sample_count - tenth, sample_count), clear_color);
+      " %s%10.3f%s %10.3f %s%10.3f%s", fast_color, average(0, tenth), clear_color,
+      average(tenth, sample_count - tenth), slow_color, average(sample_count - tenth, sample_count),
+      clear_color);
 
   if (counter) {
     printf(" %14.2f", 1.0 * events / sample_count);
@@ -217,7 +219,7 @@ static auto measure(const BenchmarkInstance& benchmark, CppSize width) -> void {
   putchar('\n');
 }
 
-S32 main(S32 argc, const char* argv[]) {
+auto main(S32 argc, const char* argv[]) -> S32 {
   if (argc > 2) {
     fputs("Usage: benchmarks [name-prefix]\n", stderr);
     return 1;
@@ -241,8 +243,8 @@ S32 main(S32 argc, const char* argv[]) {
     }
   }
 
-  const Bytes<> filter =
-      argc == 2 ? convert_cstring(argv[1], longest + 1) : Bytes<>{};
+  const Bytes<> filter = argc == 2 ? convert_cstring(argv[1], longest + 1) : Bytes<>{};
+
   CppSize width = 26;
   for (CppSize i = 0; i < count; ++i) {
     const auto& benchmark = benchmarks[i];
@@ -257,8 +259,7 @@ S32 main(S32 argc, const char* argv[]) {
   }
 
   output_break();
-  printf(
-      "%s  Benchmark times in microseconds.%s\n", heading_color, clear_color);
+  printf("%s  Benchmark times in microseconds.%s\n", heading_color, clear_color);
   fputs("  ", stdout);
   output_name("Name", width);
   printf(" %10s %10s %10s", "Fast 10%", "Middle 80%", "Slow 10%");

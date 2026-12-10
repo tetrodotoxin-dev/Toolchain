@@ -9,7 +9,6 @@
 #include <vector>
 
 namespace Toolchain::FormatNative {
-
 // Options records selected files, compiler arguments and execution mode.
 // Reporting and writing have separate flags because `--check` still applies edits.
 class Options {

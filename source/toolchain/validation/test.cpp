@@ -35,31 +35,26 @@ static constexpr R64 slow_test_ms = 1000;
 // The fixed capacity bounds startup work, and constinit keeps initialization
 // complete before constructors in test translation units begin registering.
 static constinit TestInstance tests[4096] = {};
+
 static U64 count = 0;
 
 // Registration order defines execution order. Reaching the fixed capacity is a
 // suite configuration error, so registration reports it and terminates startup.
-Test::Test(
-    const Harness& harness,
-    Bytes<> name,
-    TestFunc run,
-    Bytes<> file,
-    U64 line) {
+Test::Test(const Harness& harness, Bytes<> name, TestFunc run, Bytes<> file, U64 line) {
   if (count == sizeof(tests) / sizeof(*tests)) {
-    fputs(
-        "Validation registration capacity exceeded the 4096 test limit.\n",
-        stderr);
+    fputs("Validation registration capacity exceeded the 4096 test limit.\n", stderr);
     abort();
   }
 
   tests[count] = {&harness, name, run, file, line};
+
   ++count;
 }
 
 static auto output_break() -> void {
   printf(
-      "%s[==============================================================]%s\n",
-      dim_color, clear_color);
+      "%s[==============================================================]%s\n", dim_color,
+      clear_color);
 }
 
 static auto output_location(const TestInstance& test) -> void {
@@ -90,7 +85,7 @@ auto Test::print_character(U32 byte, bool different) -> void {
   }
 }
 
-S32 main(S32 argc, const char* argv[]) {
+auto main(S32 argc, const char* argv[]) -> S32 {
   bool silent = false;
   if (argc == 2) {
     const auto argument = convert_cstring(argv[1], sizeof("silent"));
@@ -229,23 +224,16 @@ S32 main(S32 argc, const char* argv[]) {
 
     printf("%s\n  Testing Completed:%s\n", heading_color, clear_color);
     printf("%s      Passed:  %llu%s\n", pass_color, passed, clear_color);
-    printf(
-        "%s      Failed:  %llu%s\n", failed ? fail_color : dim_color, failed,
-        clear_color);
-    printf(
-        "%s     Skipped:  %llu%s\n", skipped ? skip_color : dim_color, skipped,
-        clear_color);
-    printf(
-        "\n%s  Pass Rate:%s   %llu / %llu", heading_color, clear_color, passed,
-        completed);
+    printf("%s      Failed:  %llu%s\n", failed ? fail_color : dim_color, failed, clear_color);
+    printf("%s     Skipped:  %llu%s\n", skipped ? skip_color : dim_color, skipped, clear_color);
+    printf("\n%s  Pass Rate:%s   %llu / %llu", heading_color, clear_color, passed, completed);
     if (completed) {
       printf(" (%.2f%%)\n", 100.0 * passed / completed);
     } else {
       printf(" (n/a)\n");
     }
 
-    printf(
-        "%s  Total Time:%s  %g ms\n\n", heading_color, clear_color, total_ms);
+    printf("%s  Total Time:%s  %g ms\n\n", heading_color, clear_color, total_ms);
     output_break();
   }
 
@@ -256,8 +244,7 @@ S32 main(S32 argc, const char* argv[]) {
     printf("%s\n  Failed tests:%s\n", fail_color, clear_color);
     for (U64 i = 0; i < count; ++i) {
       const auto& test = tests[i];
-      if (test.result != Test::TestResult::Pass &&
-          test.result != Test::TestResult::Skipped) {
+      if (test.result != Test::TestResult::Pass && test.result != Test::TestResult::Skipped) {
         output_location(test);
         putchar('\n');
       }
@@ -271,9 +258,7 @@ S32 main(S32 argc, const char* argv[]) {
     const auto& test = tests[i];
     if (test.milliseconds >= slow_test_ms) {
       if (!slow_heading) {
-        printf(
-            "%s\n  Slow tests (>= %g ms):%s\n", skip_color, slow_test_ms,
-            clear_color);
+        printf("%s\n  Slow tests (>= %g ms):%s\n", skip_color, slow_test_ms, clear_color);
         slow_heading = true;
       }
 

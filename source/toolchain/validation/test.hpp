@@ -8,7 +8,6 @@
 #include "toolchain/validation/harness.hpp"
 
 namespace Toolchain::Validation {
-
 // Test registers validation callbacks during static initialization so one
 // runner can discover every linked case without a generated inventory. Each
 // registration borrows its static Harness, name, file and callback through
@@ -18,16 +17,12 @@ namespace Toolchain::Validation {
 class Test {
  public:
   enum class TestResult { Pass, Failed, Skipped };
+
   using TestFunc = void (*)(TestResult&);
 
   // Construction registers one test and borrows its static harness, name and
   // callback through process completion.
-  Test(
-      const Harness& harness,
-      Bytes<> name,
-      TestFunc run,
-      Bytes<> file,
-      U64 line);
+  Test(const Harness& harness, Bytes<> name, TestFunc run, Bytes<> file, U64 line);
 
   // Signed and unsigned values use separate overloads so their full ranges
   // reach the formatter. Decimal formatting is compiled with the runner.
@@ -67,8 +62,7 @@ class Test {
   }
 
   template <typename File, typename Message>
-  static auto log_message(Bytes<File> file, U64 line, Bytes<Message> message)
-      -> void {
+  static auto log_message(Bytes<File> file, U64 line, Bytes<Message> message) -> void {
     print_bytes(file, false);
     printf(":%llu:\n    ", line);
     print_bytes(message, false);
@@ -133,73 +127,61 @@ class Test {
 
 }  // namespace Toolchain::Validation
 
-#define VALIDATION_CHECK(expression, expected_value, comparison, stop)   \
-  do {                                                                   \
-    auto&& validation_actual = (expression);                             \
-    auto&& validation_expected = (expected_value);                       \
-    if (!(validation_actual comparison validation_expected)) {           \
-      Toolchain::Validation::Test::log_message(                          \
-          Toolchain::Validation::bytes(__FILE__), __LINE__,              \
-          Toolchain::Validation::bytes(                                  \
-              #expression " " #comparison " " #expected_value));         \
-      Toolchain::Validation::Test::expected(validation_expected, false); \
-      Toolchain::Validation::Test::expected(validation_actual, true);    \
-      result = Toolchain::Validation::Test::TestResult::Failed;          \
-      if constexpr (stop)                                                \
-        return;                                                          \
-    }                                                                    \
+#define VALIDATION_CHECK(expression, expected_value, comparison, stop)                    \
+  do {                                                                                    \
+    auto&& validation_actual = (expression);                                              \
+    auto&& validation_expected = (expected_value);                                        \
+    if (!(validation_actual comparison validation_expected)) {                            \
+      Toolchain::Validation::Test::log_message(                                           \
+          Toolchain::Validation::bytes(__FILE__), __LINE__,                               \
+          Toolchain::Validation::bytes(#expression " " #comparison " " #expected_value)); \
+      Toolchain::Validation::Test::expected(validation_expected, false);                  \
+      Toolchain::Validation::Test::expected(validation_actual, true);                     \
+      result = Toolchain::Validation::Test::TestResult::Failed;                           \
+      if constexpr (stop)                                                                 \
+        return;                                                                           \
+    }                                                                                     \
   } while (false)
 
-#define EXPECT(expression) \
-  VALIDATION_CHECK((expression) ? true : false, true, ==, false)
-#define ASSERT(expression) \
-  VALIDATION_CHECK((expression) ? true : false, true, ==, true)
-#define EXPECT_NOT(expression) \
-  VALIDATION_CHECK((expression) ? true : false, false, ==, false)
-#define ASSERT_NOT(expression) \
-  VALIDATION_CHECK((expression) ? true : false, false, ==, true)
+#define EXPECT(expression) VALIDATION_CHECK((expression) ? true : false, true, ==, false)
+#define ASSERT(expression) VALIDATION_CHECK((expression) ? true : false, true, ==, true)
+#define EXPECT_NOT(expression) VALIDATION_CHECK((expression) ? true : false, false, ==, false)
+#define ASSERT_NOT(expression) VALIDATION_CHECK((expression) ? true : false, false, ==, true)
 #define EXPECT_EQ(expression, expected_value) \
   VALIDATION_CHECK(expression, expected_value, ==, false)
-#define ASSERT_EQ(expression, expected_value) \
-  VALIDATION_CHECK(expression, expected_value, ==, true)
+#define ASSERT_EQ(expression, expected_value) VALIDATION_CHECK(expression, expected_value, ==, true)
 #define EXPECT_NEQ(expression, expected_value) \
   VALIDATION_CHECK(expression, expected_value, !=, false)
 #define ASSERT_NEQ(expression, expected_value) \
   VALIDATION_CHECK(expression, expected_value, !=, true)
 
-#define VALIDATION_BYTES(expression, expected_value, hexadecimal, stop)      \
-  do {                                                                       \
-    auto&& validation_actual_owner = (expression);                           \
-    auto&& validation_expected_owner = (expected_value);                     \
-    const auto validation_actual =                                           \
-        Toolchain::Validation::bytes(validation_actual_owner);               \
-    const auto validation_expected =                                         \
-        Toolchain::Validation::bytes(validation_expected_owner);             \
-    if (!Toolchain::Validation::Test::equal_bytes(                           \
-            validation_actual, validation_expected)) {                       \
-      Toolchain::Validation::Test::log_message(                              \
-          Toolchain::Validation::bytes(__FILE__), __LINE__,                  \
-          Toolchain::Validation::bytes(                                      \
-              #expression " differs from " #expected_value));                \
-      fputs("  EXPECTED = ", stdout);                                        \
-      if constexpr (hexadecimal) {                                           \
-        Toolchain::Validation::Test::print_bytes(validation_expected, true); \
-      } else {                                                               \
-        Toolchain::Validation::Test::print_difference(                       \
-            validation_expected, validation_actual);                         \
-      }                                                                      \
-      fputs("\n    ACTUAL = ", stdout);                                      \
-      if constexpr (hexadecimal) {                                           \
-        Toolchain::Validation::Test::print_bytes(validation_actual, true);   \
-      } else {                                                               \
-        Toolchain::Validation::Test::print_difference(                       \
-            validation_actual, validation_expected);                         \
-      }                                                                      \
-      fputc('\n', stdout);                                                   \
-      result = Toolchain::Validation::Test::TestResult::Failed;              \
-      if constexpr (stop)                                                    \
-        return;                                                              \
-    }                                                                        \
+#define VALIDATION_BYTES(expression, expected_value, hexadecimal, stop)                        \
+  do {                                                                                         \
+    auto&& validation_actual_owner = (expression);                                             \
+    auto&& validation_expected_owner = (expected_value);                                       \
+    const auto validation_actual = Toolchain::Validation::bytes(validation_actual_owner);      \
+    const auto validation_expected = Toolchain::Validation::bytes(validation_expected_owner);  \
+    if (!Toolchain::Validation::Test::equal_bytes(validation_actual, validation_expected)) {   \
+      Toolchain::Validation::Test::log_message(                                                \
+          Toolchain::Validation::bytes(__FILE__), __LINE__,                                    \
+          Toolchain::Validation::bytes(#expression " differs from " #expected_value));         \
+      fputs("  EXPECTED = ", stdout);                                                          \
+      if constexpr (hexadecimal) {                                                             \
+        Toolchain::Validation::Test::print_bytes(validation_expected, true);                   \
+      } else {                                                                                 \
+        Toolchain::Validation::Test::print_difference(validation_expected, validation_actual); \
+      }                                                                                        \
+      fputs("\n    ACTUAL = ", stdout);                                                        \
+      if constexpr (hexadecimal) {                                                             \
+        Toolchain::Validation::Test::print_bytes(validation_actual, true);                     \
+      } else {                                                                                 \
+        Toolchain::Validation::Test::print_difference(validation_actual, validation_expected); \
+      }                                                                                        \
+      fputc('\n', stdout);                                                                     \
+      result = Toolchain::Validation::Test::TestResult::Failed;                                \
+      if constexpr (stop)                                                                      \
+        return;                                                                                \
+    }                                                                                          \
   } while (false)
 
 #define EXPECT_TEXT(expression, expected_value) \
@@ -211,19 +193,18 @@ class Test {
 #define ASSERT_HEX(expression, expected_value) \
   VALIDATION_BYTES(expression, expected_value, true, true)
 
-#define SKIP(message)                                          \
-  do {                                                         \
-    Toolchain::Validation::Test::log_message(                  \
-        Toolchain::Validation::bytes(__FILE__), __LINE__,      \
-        Toolchain::Validation::bytes(message));                \
-    result = Toolchain::Validation::Test::TestResult::Skipped; \
-    return;                                                    \
+#define SKIP(message)                                                                             \
+  do {                                                                                            \
+    Toolchain::Validation::Test::log_message(                                                     \
+        Toolchain::Validation::bytes(__FILE__), __LINE__, Toolchain::Validation::bytes(message)); \
+    result = Toolchain::Validation::Test::TestResult::Skipped;                                    \
+    return;                                                                                       \
   } while (false)
 
-#define VALIDATION_TEST(harness, name)                                         \
-  static auto validation_test_##harness##_##name(                              \
-      Toolchain::Validation::Test::TestResult& result) -> void;                \
-  static Toolchain::Validation::Test validation_entry_##harness##_##name(      \
-      harness, #name, validation_test_##harness##_##name, __FILE__, __LINE__); \
-  static auto validation_test_##harness##_##name(                              \
-      Toolchain::Validation::Test::TestResult& result) -> void
+#define VALIDATION_TEST(harness, name)                                                            \
+  static auto validation_test_##harness##_##name(Toolchain::Validation::Test::TestResult& result) \
+      -> void;                                                                                    \
+  static Toolchain::Validation::Test validation_entry_##harness##_##name(                         \
+      harness, #name, validation_test_##harness##_##name, __FILE__, __LINE__);                    \
+  static auto validation_test_##harness##_##name(Toolchain::Validation::Test::TestResult& result) \
+      -> void

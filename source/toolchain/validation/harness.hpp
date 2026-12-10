@@ -6,7 +6,6 @@
 #include "toolchain/validation/bytes.hpp"
 
 namespace Toolchain::Validation {
-
 // Registration borrows static names and callbacks. Keeping this record free of
 // project types lets the runner test a library whose allocator or logging is
 // itself under investigation.

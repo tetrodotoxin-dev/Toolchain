@@ -11,7 +11,6 @@
 #include <vector>
 
 namespace Toolchain::FormatNative {
-
 // Conditions keeps state changes visible before compound if checks.
 // Const queries remain usable only when their signatures expose no writable
 // arguments or results. Unresolved calls require named results.

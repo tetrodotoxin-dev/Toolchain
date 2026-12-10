@@ -10,7 +10,6 @@
 #include <vector>
 
 namespace Toolchain::FormatNative {
-
 // Work gives each file its own parser, findings and replacement output. Workers
 // share only immutable compiler configurations and formatting style.
 // All workers finish reading before changed files are written, so includes

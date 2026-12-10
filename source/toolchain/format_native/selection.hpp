@@ -7,7 +7,6 @@
 #include <vector>
 
 namespace Toolchain::FormatNative {
-
 // Selection discovers C and C++ inputs or expands explicit file and directory
 // paths. Recursive scans preserve validation/data because fixtures may be malformed.
 // Selecting a fixture file or directory explicitly opts into formatting it.

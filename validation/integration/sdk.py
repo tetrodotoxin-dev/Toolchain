@@ -586,7 +586,7 @@ def verify_release(command, workspace, version):
     )
 
 
-def write_consumer_sources(workspace, sources, repository):
+def write_consumer_sources(workspace, sources):
     """Materialize the fixture inputs while retaining each library identity."""
     for output, source in {
         "BUILD": sources / "consumer.build",
@@ -597,7 +597,7 @@ def write_consumer_sources(workspace, sources, repository):
         "source/consumer/application/value.h": sources / "release.h",
         "validation/tests/web.cpp": sources / "web_test.cpp.tpl",
         "validation/benchmarks/web.cpp": sources / "web_benchmark.cpp",
-        "consumer.c": repository / "validation/integration/sdk.c",
+        "consumer.c": sources / "archive_consumer.c",
         "dependency.c": sources / "dependency.c",
         "library.c": sources / "consumer.c",
     }.items():
@@ -947,9 +947,25 @@ def initialize_consumer(bootstrap, workspace, configuration):
         subprocess.run(["git", *arguments], cwd=workspace, check=True)
 
 
-def verify(toolchain, matching, mixed, host, objdump, case):
+def cache_formatter(repository, toolchain, archive):
+    """Supply the unpublished candidate through setup's verified download cache."""
+    with tarfile.open(toolchain, "r:gz") as source:
+        catalog = json.load(source.extractfile("source/sdk/tools.json"))
+    system = "windows" if WINDOWS else "linux"
+    expected = catalog["formatter"]["archives"][system]["sha256"]
+    assert checksum(archive) == expected, archive
+
+    sys.path.insert(0, str(repository / "source/sdk"))
+    import acquire
+    import installation
+
+    acquire.download(installation.home(), archive.as_uri(), expected)
+
+
+def verify(toolchain, matching, mixed, host, formatter, objdump, case):
     repository = Path.cwd()
     sources = repository / "validation/data/sdk"
+    cache_formatter(repository, toolchain, formatter)
     version, configuration, license = read_source_release(toolchain)
     pins = verify_archives(matching, matching, version)
     mixed_pins = verify_archives(mixed, matching, version, mixed=True)
@@ -995,7 +1011,7 @@ def verify(toolchain, matching, mixed, host, objdump, case):
             json.dumps({"name": "consumer", "version": version, "dependencies": {}}),
             encoding="utf-8",
         )
-        write_consumer_sources(workspace, sources, repository)
+        write_consumer_sources(workspace, sources)
         initialize_consumer(bootstrap, workspace, configuration)
 
         host_directory = root / "host-runtime"
@@ -1052,7 +1068,7 @@ if __name__ == "__main__":
             assert library.toolchain_c_entry(20) == 21
             assert library.toolchain_cpp_entry(21) == 42
     else:
-        toolchain, matching, mixed, host = [
+        toolchain, matching, mixed, host, formatter = [
             Path(argument).resolve() for argument in sys.argv[1:-2]
         ]
 
@@ -1079,4 +1095,4 @@ if __name__ == "__main__":
             if key.startswith("RUNFILES_"):
                 del os.environ[key]
 
-        verify(toolchain, matching, mixed, host, objdump, case)
+        verify(toolchain, matching, mixed, host, formatter, objdump, case)

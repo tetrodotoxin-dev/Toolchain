@@ -12,7 +12,6 @@
 #include <vector>
 
 namespace Toolchain::FormatNative {
-
 // Types replaces numeric spellings with the project's fixed-width types. It
 // gives int and long their project meanings even when the host uses another
 // width. Alias definitions keep their spelling to establish those types.

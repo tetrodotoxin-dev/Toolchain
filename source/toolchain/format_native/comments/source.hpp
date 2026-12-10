@@ -8,7 +8,6 @@
 #include <string>
 
 namespace Toolchain::FormatNative::Comments {
-
 // Source connects a comment to the declaration or paragraph it explains.
 // Line numbers refer to the same source spelling used to extract both fields.
 struct Source {

@@ -9,7 +9,6 @@
 #include <vector>
 
 namespace Toolchain::FormatNative::Policy {
-
 // Tokens reads source spelling across every preprocessor branch. Literal
 // boundaries keep policy checks from interpreting quoted text as code.
 class Tokens {

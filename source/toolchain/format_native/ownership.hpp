@@ -9,7 +9,6 @@
 #include <string_view>
 
 namespace Toolchain::FormatNative {
-
 // Ownership selects reviewed source exceptions for one repository file.
 // The nearest `TETRO.project` supplies its identity. Each exception also checks
 // the repository path so another project's file keeps its ordinary policy.

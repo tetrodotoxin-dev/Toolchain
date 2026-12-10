@@ -165,6 +165,7 @@ auto Inventory::check(
 
     selected.emplace(path, index);
     collect(path, (*source)->getBuffer(), definitions);
+
     const auto relative = std::filesystem::path(path).lexically_relative(root);
     workspace |= !relative.empty() && relative.is_relative() && *relative.begin() != "..";
   }

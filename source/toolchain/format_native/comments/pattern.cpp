@@ -8,6 +8,7 @@
 
 #define PCRE2_CODE_UNIT_WIDTH 8
 #define PCRE2_STATIC
+
 #include <pcre2.h>
 
 #include <map>
@@ -104,6 +105,7 @@ static auto match_at(
     output->first = ranges[0];
     output->last = ranges[1];
     output->groups.clear();
+
     const auto count = pcre2_get_ovector_count(value.data);
     for (unsigned group = 0; group < count; ++group) {
       const auto first = ranges[group * 2];

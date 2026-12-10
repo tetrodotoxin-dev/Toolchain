@@ -20,19 +20,15 @@ auto Header::normalize(const std::string& source, std::string& output) -> bool {
   }
 
   const std::size_t first_end = source.find('\n');
-  const std::size_t second_end = first_end == std::string::npos
-                                     ? std::string::npos
-                                     : source.find('\n', first_end + 1);
-  std::string_view first(
-      source.data(),
-      first_end == std::string::npos ? source.size() : first_end);
+  const std::size_t second_end =
+      first_end == std::string::npos ? std::string::npos : source.find('\n', first_end + 1);
+  std::string_view first(source.data(), first_end == std::string::npos ? source.size() : first_end);
   std::string_view second =
       first_end == std::string::npos
           ? std::string_view()
           : std::string_view(
                 source.data() + first_end + 1,
-                (second_end == std::string::npos ? source.size() : second_end) -
-                    first_end - 1);
+                (second_end == std::string::npos ? source.size() : second_end) - first_end - 1);
   if (first.ends_with('\r')) {
     first.remove_suffix(1);
   }
@@ -49,8 +45,7 @@ auto Header::normalize(const std::string& source, std::string& output) -> bool {
   const bool second_copyright = second.starts_with("// Copyright");
 
   if (project && matching_copyright) {
-    const std::size_t remainder =
-        second_end == std::string::npos ? source.size() : second_end + 1;
+    const std::size_t remainder = second_end == std::string::npos ? source.size() : second_end + 1;
     output = std::string(project_header) + source.substr(remainder);
     return true;
   }
@@ -60,22 +55,19 @@ auto Header::normalize(const std::string& source, std::string& output) -> bool {
   }
 
   if (project) {
-    const std::size_t remainder =
-        first_end == std::string::npos ? source.size() : first_end + 1;
+    const std::size_t remainder = first_end == std::string::npos ? source.size() : first_end + 1;
     output = std::string(project_header) + source.substr(remainder);
     return true;
   }
 
   if (prior_project && matching_copyright) {
-    const std::size_t remainder =
-        second_end == std::string::npos ? source.size() : second_end + 1;
+    const std::size_t remainder = second_end == std::string::npos ? source.size() : second_end + 1;
     output = std::string(project_header) + source.substr(remainder);
     return true;
   }
 
   if (original_copyright) {
-    const std::size_t remainder =
-        first_end == std::string::npos ? source.size() : first_end + 1;
+    const std::size_t remainder = first_end == std::string::npos ? source.size() : first_end + 1;
     output = std::string(project_header) + source.substr(remainder);
     return true;
   }

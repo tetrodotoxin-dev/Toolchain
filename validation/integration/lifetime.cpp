@@ -2,28 +2,37 @@
 // Copyright (c) 2023-present Matt Kaes and contributors
 
 #ifdef LIFETIME_STANDARD_FIRST
+
 #include <atomic>
 #include <new>
+
 #endif
 
 #include "toolchain/memory/lifetime.hpp"
 
 #ifdef LIFETIME_STANDARD_AFTER
+
 #include <atomic>
 #include <new>
+
 #endif
 
 using namespace Toolchain::Memory;
 
 #if !defined(LIFETIME_STANDARD_FIRST) && !defined(LIFETIME_STANDARD_AFTER)
+
 #if defined(_NEW) || defined(_NEW_) || defined(_LIBCPP_NEW)
+
 #error "Lifetime must remain independent of C++ library headers."
+
 #endif
+
 #endif
 
 struct Value {
   S32 value;
   constexpr Value(S32 value) : value(value) {}
+
   Value(const Value&) = delete;
   Value(Value&&) = delete;
 };
@@ -32,6 +41,7 @@ union Storage {
   S32 number;
   Value value;
   constexpr Storage() {}
+
   constexpr ~Storage() {}
 };
 
@@ -57,7 +67,7 @@ constexpr auto construct(S32 expected) -> bool {
 
 static_assert(construct(42));
 
-S32 main(S32 argc, char**) {
+auto main(S32 argc, char**) -> S32 {
 
 #if defined(LIFETIME_STANDARD_FIRST) || defined(LIFETIME_STANDARD_AFTER)
 

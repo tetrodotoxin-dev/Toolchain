@@ -22,7 +22,6 @@ class source_location {
 }  // namespace std
 
 namespace Toolchain::Compile {
-
 // SourceLocation isolates the compiler source location builtin and its record
 // layout. Toolchain projects can therefore capture callers during constant
 // evaluation while sharing one compiler ABI. File and function pointers refer
@@ -34,21 +33,18 @@ class SourceLocation {
   // The default argument is evaluated at the caller and records that location
   // in read only program storage.
   static consteval auto current(
-      const std::source_location::__impl* location =
-          __builtin_source_location()) -> SourceLocation {
+      const std::source_location::__impl* location = __builtin_source_location())
+      -> SourceLocation {
     return SourceLocation(location);
   }
 
   constexpr SourceLocation() = default;
 
   constexpr auto is_set() const -> bool { return location != nullptr; }
-  constexpr auto get_line() const -> U32 {
-    return location ? location->_M_line : 0;
-  }
 
-  constexpr auto get_column() const -> U32 {
-    return location ? location->_M_column : 0;
-  }
+  constexpr auto get_line() const -> U32 { return location ? location->_M_line : 0; }
+
+  constexpr auto get_column() const -> U32 { return location ? location->_M_column : 0; }
 
   constexpr auto get_file() const -> const char* {
     return location ? location->_M_file_name : nullptr;
@@ -59,8 +55,7 @@ class SourceLocation {
   }
 
  private:
-  constexpr SourceLocation(const std::source_location::__impl* selected)
-      : location(selected) {}
+  constexpr SourceLocation(const std::source_location::__impl* selected) : location(selected) {}
 
   const std::source_location::__impl* location = nullptr;
 };

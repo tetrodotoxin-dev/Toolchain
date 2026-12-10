@@ -11,7 +11,6 @@
 #include <string>
 
 namespace Toolchain::FormatNative::Policy {
-
 // Headers checks declarations and includes across host configurations.
 // A C reader must never encounter C++ declarations in a fusion header.
 class Headers {

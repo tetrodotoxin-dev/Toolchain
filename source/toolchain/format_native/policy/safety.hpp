@@ -11,7 +11,6 @@
 #include <string>
 
 namespace Toolchain::FormatNative::Policy {
-
 // Safety enforces spelling rules even when the compiler skips the code.
 // AST checks retain responsibility for resolved types and indirect calls.
 class Safety {

@@ -60,7 +60,6 @@ auto Returns::collect(
   const auto& language = context.getLangOpts();
   std::set<unsigned> seen;
   for (const auto* function : functions) {
-
     // Global .h functions retain C syntax when their header is parsed as C++.
     // Fusion headers use namespaces for their additional C++ interface.
     const bool c_header = path.ends_with(".h");

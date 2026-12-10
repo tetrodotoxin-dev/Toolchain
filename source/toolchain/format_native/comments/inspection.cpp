@@ -20,6 +20,7 @@ auto Comments::Inspection::collect(std::string_view path, std::string_view sourc
   std::set<unsigned> primary_types;
   for (const auto& comment : scanned.comments) {
     result.verdicts.push_back(Context::classify(comment, scanned.code));
+
     const auto constructor = Context::explicit_constructor(comment);
     if (constructor != 0) {
       constructors.insert(constructor);
@@ -59,6 +60,7 @@ auto Comments::Inspection::collect(std::string_view path, std::string_view sourc
     verdict.signals.push_back({name, 100});
     result.verdicts.push_back(std::move(verdict));
   };
+
   for (const auto& match : Pattern::all(
            R"((?m)^[ \t]*(?:(?:\[\[[^\n]*\]\]|consteval|constexpr|friend|)"
            R"(inline)\s+)*explicit(?:\s*\([^{};\n]*\))?\s+(?!operator\b)[A-Za-z_][A-Za-z0-)"
@@ -96,6 +98,7 @@ auto Comments::Inspection::collect(std::string_view path, std::string_view sourc
   const auto before = [](const Verdict& left, const Verdict& right) {
     return left.line < right.line;
   };
+
   std::stable_sort(result.verdicts.begin(), result.verdicts.end(), before);
   return result;
 }

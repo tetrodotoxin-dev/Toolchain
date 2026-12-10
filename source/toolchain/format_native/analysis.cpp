@@ -289,7 +289,6 @@ class AnalysisAction : public clang::ASTFrontendAction {
 
   auto BeginInvocation(clang::CompilerInstance& compiler) -> bool override {
     if (quiet) {
-
       // The base consumer counts diagnostics without printing. Those counts
       // preserve the error status of a failed parse when output is suppressed.
       auto consumer = std::make_unique<clang::DiagnosticConsumer>();

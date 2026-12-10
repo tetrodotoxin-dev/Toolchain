@@ -11,7 +11,6 @@
 #include <string_view>
 
 namespace Toolchain::FormatNative::Comments {
-
 // Context connects prose evidence to its declaration, domain and source
 // paragraph. Review signals retain the thresholds used by the Python formatter.
 class Context {

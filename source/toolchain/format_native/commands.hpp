@@ -7,7 +7,6 @@
 #include <vector>
 
 namespace Toolchain::FormatNative {
-
 // Commands supplies the compiler flags for each selected source file.
 // Response files and relative includes use the compilation directory. Headers
 // inherit the configuration of a translation unit chosen by Clang.

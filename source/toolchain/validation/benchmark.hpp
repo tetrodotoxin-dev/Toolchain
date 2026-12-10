@@ -6,7 +6,6 @@
 #include "toolchain/validation/harness.hpp"
 
 namespace Toolchain::Validation {
-
 // Benchmark registers callbacks during static initialization so one runner can
 // repeatedly measure every linked case without a generated inventory. Each
 // registration borrows its static Harness, name and callback through process
@@ -53,9 +52,8 @@ class Benchmark {
 
 }  // namespace Toolchain::Validation
 
-#define VALIDATION_BENCHMARK(harness, name)                         \
-  static auto validation_benchmark_##harness##_##name() -> void;    \
-  static Toolchain::Validation::Benchmark                           \
-      validation_benchmark_entry_##harness##_##name(                \
-          harness, #name, validation_benchmark_##harness##_##name); \
+#define VALIDATION_BENCHMARK(harness, name)                                              \
+  static auto validation_benchmark_##harness##_##name() -> void;                         \
+  static Toolchain::Validation::Benchmark validation_benchmark_entry_##harness##_##name( \
+      harness, #name, validation_benchmark_##harness##_##name);                          \
   static auto validation_benchmark_##harness##_##name() -> void

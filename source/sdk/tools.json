@@ -5,12 +5,12 @@
     "archives": {
       "windows": {
         "asset": "toolchain-0.9.0-formatter-windows-x86_64.zip",
-        "sha256": "873a37f4560d5265748dc371eb7a16a47f4b13299184a66ef0d2a854674e185b"
+        "sha256": "358a3baf1983f02537a4498288c55f47c150dd37c99d271f2a7547d5338c6f61"
       },
       "linux": {
         "asset": "toolchain-0.9.0-formatter-linux-x86_64.zip",
         "revision": 2,
-        "sha256": "0875a47aefe08e2602f2c8fa9d24dff8ad565076186865f45ff8749aea25767c"
+        "sha256": "be0f6e4f11da31c469da762b0b5898d40b0ed5ddb8711ede61120befde83f961"
       }
     }
   },

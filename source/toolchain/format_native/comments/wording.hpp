@@ -10,7 +10,6 @@
 #include <string_view>
 
 namespace Toolchain::FormatNative::Comments {
-
 // Wording identifies phrases that hide the participant, operation or outcome
 // of a comment. Scores retain the reviewed thresholds so a prohibited term
 // cannot be cancelled by unrelated technical detail.

@@ -8,7 +8,6 @@
 #include "toolchain/toolchain.hpp"
 
 namespace Toolchain::Validation {
-
 // Validation borrows bytes from the caller. Keeping the element type lets
 // hexadecimal reporting read those bytes through their original pointer.
 // Explicit ranges include every byte, including embedded zeros. A terminated
@@ -58,7 +57,6 @@ template <typename T>
     size = value.get_size();
   }
 inline auto bytes(const T& value) -> decltype(Bytes{value.get_data(), CppSize{}}) {
-
   // A readable contiguous range fits the host address space, even when its
   // public count type also supports sizes beyond a 32 bit target's memory.
   const CppSize size = CppSize(value.get_size());

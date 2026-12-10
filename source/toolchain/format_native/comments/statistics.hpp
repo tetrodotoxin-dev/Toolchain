@@ -10,7 +10,6 @@
 #include <cstddef>
 
 namespace Toolchain::FormatNative::Comments {
-
 // Statistics combines independent comment reviews without retaining their text.
 // Accepted comments contribute to the mean even when they produce no finding.
 struct Statistics {

@@ -80,6 +80,7 @@ static auto extent(
 auto Comments::Scan::collect(std::string_view path, std::string_view source) -> Result {
   Result result;
   result.code = source;
+
   const auto buffer =
       llvm::MemoryBuffer::getMemBufferCopy(llvm::StringRef(source.data(), source.size()));
   clang::LangOptions language;
@@ -88,12 +89,14 @@ auto Comments::Scan::collect(std::string_view path, std::string_view source) -> 
   language.CPlusPlus20 = true;
   language.CPlusPlus23 = true;
   language.LineComment = true;
+
   // Raw lexing needs only an offset origin, so comment extraction never opens
   // the source's include tree.
   const auto origin = clang::SourceLocation::getFromRawEncoding(1);
   clang::Lexer lexer(
       origin, language, buffer->getBufferStart(), buffer->getBufferStart(), buffer->getBufferEnd());
   lexer.SetCommentRetentionState(true);
+
   std::vector<CommentBlock> blocks;
   while (true) {
     clang::Token token;

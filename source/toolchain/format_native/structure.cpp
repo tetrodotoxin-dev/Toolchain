@@ -132,6 +132,7 @@ class Preamble : public clang::PPCallbacks {
     }
 
     included = true;
+
     const bool allowed_cpp_header = owner.allows_cpp_header(file);
     if (angled && !file.ends_with(".h") && !allowed_cpp_header) {
       report.add(path, "system includes use C headers ending in .h");

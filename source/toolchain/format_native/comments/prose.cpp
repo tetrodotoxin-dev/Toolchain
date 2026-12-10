@@ -30,9 +30,11 @@ auto Comments::Prose::classify(std::string_view source) -> Verdict {
   }
 
   grammar = Text::normalize(grammar);
+
   auto punctuation = Pattern::replace(R"(`[^`]*`)", comment, "");
   punctuation = Pattern::replace(R"(\]\([^)]*\))", punctuation, "]");
   punctuation = Pattern::replace(R"(https?://\S+)", punctuation, "");
+
   const auto words = Text::words(comment);
   bool prohibited = false;
   for (const auto word : words) {
@@ -102,6 +104,7 @@ auto Comments::Prose::classify(std::string_view source) -> Verdict {
   }
 
   Wording::collect(comment, verdict);
+
   const bool canned = Pattern::has(
       R"(\b(?:note that|it is important|in conclusion|as mentioned|for completeness|)"
       R"(needless to say)\b)",

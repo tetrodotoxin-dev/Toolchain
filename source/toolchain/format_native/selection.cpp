@@ -115,7 +115,6 @@ auto Selection::gather(
         } else if (entry.is_directory()) {
           bool fixture = false;
           if (has_test_data) {
-
             // Directory identity also recognizes Windows path casing. Fixtures
             // may be malformed, so discovery must stop before reading them.
             fixture = std::filesystem::equivalent(entry.path(), test_data);

@@ -10,7 +10,6 @@
 #include <string_view>
 
 namespace Toolchain::FormatNative::Comments {
-
 // Inspection combines comment scores with coverage checks for a complete file.
 // Missing type or constructor comments still produce a review result, so an
 // empty comment list cannot bypass the required documentation.
@@ -20,6 +19,7 @@ class Inspection {
     unsigned line;
     std::string message;
   };
+
   struct Result {
     std::vector<Verdict> verdicts;
     std::vector<Issue> issues;

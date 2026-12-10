@@ -89,7 +89,6 @@ static auto callback_site(clang::ASTContext& context, const clang::LambdaExpr& e
     if (site.inline_use && assertion != nullptr) {
       const clang::DeclContext* owner = assertion->getDeclContext();
       if (owner->isTranslationUnit() || owner->isNamespace()) {
-
         // Namespace assertions require constexpr callbacks because they have
         // no statement scope for an ordinary local declaration.
         site.statement = assertion->getBeginLoc();

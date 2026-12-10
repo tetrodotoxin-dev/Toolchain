@@ -4,7 +4,6 @@
 #pragma once
 
 namespace Toolchain::FormatNative {
-
 // Application checks and formats the selected source files. Compiler arguments
 // after -- let callers use the same configuration as their build.
 class Application {

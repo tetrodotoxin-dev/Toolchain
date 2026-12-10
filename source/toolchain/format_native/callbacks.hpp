@@ -12,7 +12,6 @@
 #include <vector>
 
 namespace Toolchain::FormatNative {
-
 // Callbacks extracts inline lambdas using their parameter names.
 // Unnamed parameters use callback. Existing declarations are never renamed,
 // so the author resolves any name collision reported by the compiler.

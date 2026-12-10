@@ -7,7 +7,6 @@
 #include <string>
 
 namespace Toolchain::FormatNative {
-
 // Layout applies one style to source layout and include ordering. A
 // failure leaves the original source unchanged.
 class Layout {

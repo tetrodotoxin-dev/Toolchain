@@ -73,7 +73,6 @@ static auto source_arguments(std::vector<std::string>& arguments, bool header, s
     }
 
     if (argument.starts_with("/Yu") || argument.starts_with("/Yc") || argument.starts_with("/Fp")) {
-
       // The build compiler and embedded parser can have incompatible PCHs.
       // CPP analysis keeps forced includes and parses their source instead.
       if (argument.size() == 3 && index + 1 < arguments.size()) {

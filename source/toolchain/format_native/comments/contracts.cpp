@@ -51,6 +51,7 @@ static auto canonical(
   Comments::Pattern::Match section;
   if (Comments::Pattern::find(R"((?m)^([ \t]*)public:\s*$)", surface, section, false)) {
     indent = Comments::Pattern::escape(std::string(section.groups[1]) + " ");
+
     const auto private_pattern =
         "(?m)^" + Comments::Pattern::escape(section.groups[1]) + R"(private:\s*$)";
     surface.remove_prefix(section.last);
@@ -183,6 +184,7 @@ auto Comments::Contracts::collect(
 
   canonical(source, comment, name, opening, representation, verdict);
   bounds(source, comment, verdict);
+
   std::set<std::string_view> variants;
   for (const auto& match : Pattern::all(R"(\b[A-Z][A-Za-z0-9_]*\b)", opening, false)) {
     const auto value = match.groups[0];

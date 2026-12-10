@@ -53,7 +53,7 @@ cc_binary(
 
 filegroup(
     name = "validation_test_data",
-    srcs = ["sdk.c"],
+    srcs = ["//validation/data:sdk/archive_consumer.c"],
 )
 
 filegroup(
@@ -408,6 +408,7 @@ SDK = [
             ".bin/bin/$(rootpath :checksum)",
             ".bin/bin/$(rootpath //validation/integration/linkage:checksum)",
             ".bin/bin/$(rootpath //validation/data:system_host_binary)",
+            ".bin/bin/$(rootpath //:_formatter_distribution)",
             OBJDUMP,
             case,
         ],
@@ -416,6 +417,7 @@ SDK = [
             ":dependency",
             ":fixture",
             "//:_candidate_snapshot",
+            "//:_formatter_distribution",
             "//validation/data:system_host_binary",
             "//validation/integration/linkage:checksum",
             "//validation/integration/linkage:fixture",

@@ -9,7 +9,6 @@
 #include <vector>
 
 namespace Toolchain::FormatNative {
-
 // Analysis parses one source file with its compiler arguments. A single parse
 // produces semantic rewrites. The repository build validates their output.
 // Quiet mode suppresses compiler diagnostics while preserving parse failures.

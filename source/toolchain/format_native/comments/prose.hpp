@@ -10,7 +10,6 @@
 #include <string_view>
 
 namespace Toolchain::FormatNative::Comments {
-
 // Prose scores the wording and reasoning in one comment independently of its
 // source location. Context applies the declaration and domain evidence later.
 class Prose {
