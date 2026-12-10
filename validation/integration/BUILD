@@ -56,11 +56,6 @@ validation_data(
     tests = "//:tests",
 )
 
-COMMENT_QUALITY = check(
-    name = "comment_quality",
-    srcs = ["comment_quality.py"],
-)
-
 COMPILE_ALLOCATION = check(
     name = "compile_allocation",
     srcs = ["compile_allocation.py"],
@@ -158,12 +153,6 @@ HARNESS = check(
 )
 
 FORMAT = check(
-    name = "format",
-    srcs = ["format.py"],
-    data = ["//:_format_python"],
-)
-
-check(
     name = "format_native",
     srcs = ["format_native.py"],
     args = [".bin/bin/$(rootpath //:format_native)"],
@@ -231,21 +220,20 @@ check(
     target_compatible_with = [NATIVE_OS],
 )
 
-check(
+SOURCE_POLICY = check(
     name = "format_native_policy",
     srcs = ["format_native_policy.py"],
     args = [".bin/bin/$(rootpath //:format_native)"],
     data = [
         "//:format_native",
         "//source/bazel:rules/.clang-format",
-        "//source/bazel:rules/source_policy.py",
         "//validation/data:format_native/data.h.txt",
     ],
     tags = ["manual"],
     target_compatible_with = [NATIVE_OS],
 )
 
-check(
+COMMENT_QUALITY = check(
     name = "format_native_comments",
     srcs = ["format_native_comments.py"],
     args = [
@@ -257,6 +245,8 @@ check(
         ":comment_patterns_native",
         ":comment_quality_native",
         "//:format_native",
+        "//validation/data:comment_quality/corpus.jsonl",
+        "//validation/data:comment_quality/native.jsonl",
     ],
     tags = ["manual"],
     target_compatible_with = [NATIVE_OS],
@@ -460,11 +450,12 @@ runner(
         ":symbols",
     ] + [":" + name for name in LIFETIME],
     checks = [
+        FORMAT,
         COMMENT_QUALITY,
+        SOURCE_POLICY,
         COMPILE_ALLOCATION,
         LLVM,
         INSTALLATION,
-        FORMAT,
         HARNESS,
         PROJECT,
         PACKAGES,

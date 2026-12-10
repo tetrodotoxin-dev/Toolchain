@@ -2,7 +2,6 @@
 
 """Exercise source policies independently of the host's selected branches."""
 
-import importlib.util
 from pathlib import Path
 import re
 import subprocess
@@ -139,24 +138,12 @@ def safety(formatter, root):
 
 
 def boundaries(formatter, root):
-    specification = importlib.util.spec_from_file_location(
-        "source_policy", Path("source/bazel/rules/source_policy.py")
-    )
-    policy = importlib.util.module_from_spec(specification)
-    sys.modules[specification.name] = policy
-    specification.loader.exec_module(policy)
-
     project = root / "toolchain"
     project.mkdir()
     (project / "TETRO.project").write_text('{"name":"toolchain"}', encoding="utf-8")
     prefix = "source/toolchain/format_native/"
 
     def check(relative, source, accepted, name="toolchain"):
-        analysis = policy.SourceAnalysis(source)
-        errors = policy.declaration_errors(
-            project / relative, project, name, source, analysis.code
-        )
-        assert bool(errors) != accepted, errors
         inspect(
             formatter,
             project,
@@ -255,20 +242,31 @@ def foundations(formatter, root):
         "typedef __UINT8_TYPE__ U8; typedef __UINT64_TYPE__ Count; typedef __SIZE_TYPE__ CppSize;\n",
         encoding="utf-8",
     )
-    source = Path("validation/data/format_native/data.h.txt").read_text(encoding="utf-8")
+    source = Path("validation/data/format_native/data.h.txt").read_text(
+        encoding="utf-8"
+    )
     changed = source.replace("Count count", "Count   count").replace(
         "// Moves bytes", "// Moves byte ranges"
     )
     for language, standard in (("c", "c23"), ("c++", "c++23")):
         header.write_text(changed, encoding="utf-8")
-        command = [str(formatter), "--no_comment_checks", str(header), "--",
-                   "-x" + language, "-std=" + standard, "-I" + str(project)]
+        command = [
+            str(formatter),
+            "--no_comment_checks",
+            str(header),
+            "--",
+            "-x" + language,
+            "-std=" + standard,
+            "-I" + str(project),
+        ]
         result = subprocess.run(command, capture_output=True, text=True)
         assert result.returncode == 0, result.stdout + result.stderr
         assert "->" not in header.read_text(encoding="utf-8")
-        for original, replacement in (("__builtin_memcpy", "__builtin_memmove"),
-                                      ("perimortem_data_copy", "unreviewed_copy"),
-                                      ("== 0", "== 1")):
+        for original, replacement in (
+            ("__builtin_memcpy", "__builtin_memmove"),
+            ("perimortem_data_copy", "unreviewed_copy"),
+            ("== 0", "== 1"),
+        ):
             header.write_text(source.replace(original, replacement), encoding="utf-8")
             result = subprocess.run(command, capture_output=True, text=True)
             assert result.returncode == 1, result.stdout + result.stderr

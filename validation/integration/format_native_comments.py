@@ -3,22 +3,12 @@
 """Compare native comment review with the reviewed corpus and larger inputs."""
 
 from collections import Counter
-import importlib.util
 import json
 from pathlib import Path
 import re
 import subprocess
 import sys
 import tempfile
-
-
-def model():
-    path = Path("source/bazel/rules/comment_quality.py")
-    spec = importlib.util.spec_from_file_location("comment_quality", path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
 
 
 def invoke(helper, requests):
@@ -37,22 +27,27 @@ def invoke(helper, requests):
 
 
 def compare(expected, actual, name):
-    wanted = Counter((signal.name, signal.points) for signal in expected.signals)
+    if isinstance(expected, list):
+        assert len(expected) == len(actual), (name, expected, actual)
+        for index, (wanted, observed) in enumerate(zip(expected, actual)):
+            compare(wanted, observed, f"{name}/{index}")
+        return
+
+    wanted = Counter(
+        (signal["name"], signal["points"]) for signal in expected["signals"]
+    )
     observed = Counter(
         (signal["name"], signal["points"]) for signal in actual["signals"]
     )
-    assert (expected.score, expected.decision, wanted) == (
+    assert (expected["score"], expected["decision"], expected["line"], wanted) == (
         actual["score"],
         actual["decision"],
+        actual["line"],
         observed,
-    ), (
-        name,
-        expected,
-        actual,
-    )
+    ), (name, expected, actual)
 
 
-def corpus(helper, classifier, root):
+def corpus_cases():
     rows = [
         json.loads(line)
         for line in Path("validation/data/comment_quality/corpus.jsonl")
@@ -60,7 +55,7 @@ def corpus(helper, classifier, root):
         .splitlines()
     ]
     originals = {row["id"]: row for row in rows if "comment" in row or "source" in row}
-    requests, expected, names = [], [], []
+    assert len(rows) == 180
     for entry in rows:
         row = entry
         if "base" in row:
@@ -73,63 +68,21 @@ def corpus(helper, classifier, root):
         elif "comment" not in row and "source" not in row:
             row = originals[row["id"]]
 
-        if "source" in row:
-            path = root / row["path"]
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(row["source"], encoding="utf-8")
-            context = classifier.source_slice(path, row["line"])
-            requests.append(
-                {
-                    "comment": context.comment,
-                    "attached": context.attached,
-                    "path": row["path"],
-                    "code": row["source"],
-                }
-            )
-            expected.append(classifier.classify_file(path, row["line"]))
-        else:
-            requests.append({"comment": row["comment"]})
-            expected.append(classifier.classify(row["comment"]))
-        names.append(entry["id"])
+        request = (
+            {"source": row["source"], "path": row["path"]}
+            if "source" in row
+            else {"comment": row["comment"]}
+        )
+        yield entry["id"], request
         if "attached" in row:
-            context = classifier.SourceSlice(
-                row.get("path", "source/perimortem/memory/dynamic/vector.hpp"),
-                1,
-                row["comment"],
-                row.get("attached_line", 1),
-                row["attached"],
-            )
-            requests.append(
-                {
-                    "comment": context.comment,
-                    "attached": context.attached,
-                    "path": context.path,
-                }
-            )
-            expected.append(
-                classifier.source_verdict(
-                    classifier.classify(context.comment),
-                    context,
-                    classifier.source_signals(context),
-                )
-            )
-            names.append(entry["id"] + "/context")
-
-    actual = invoke(helper, requests)
-    for name, wanted, observed in zip(names, expected, actual):
-        compare(wanted, observed, name)
-    assert len(rows) == 180
-    scaled = invoke(helper, requests * 8)
-    assert scaled == actual * 8
-    print(
-        f"Comment corpus: {len(rows)} entries, {len(requests)} score/signal comparisons; {len(scaled)} repeated comparisons passed."
-    )
+            yield entry["id"] + "/context", {
+                "comment": row["comment"],
+                "attached": row["attached"],
+                "path": row.get("path", "source/perimortem/memory/dynamic/vector.hpp"),
+            }
 
 
-def extraction(helper, classifier):
-    sys.path.insert(0, str(Path("source/bazel/rules").resolve()))
-    from source_policy import SourceAnalysis
-
+def extraction_cases():
     sources = [
         "// One comment.\n// Another line.\nauto use() -> void {}\n",
         "// Copies bytes between ranges that do not overlap.\nstatic inline void* copy(void* destination, const void* source, unsigned count) { return destination; }\n",
@@ -145,19 +98,35 @@ def extraction(helper, classifier):
         + ("The caller keeps the buffer available until transfer returns. " * 2000)
         + "\nauto use() -> void {}\n",
     ]
-    requests, expected = [], []
-    for source in sources:
-        analysis = SourceAnalysis(source)
-        path = "source/perimortem/value.hpp"
-        requests.append({"source": source, "path": path})
-        expected.append(
-            classifier.classify_comments(path, source, analysis.comments, analysis.code)
-        )
-    for index, (wanted, observed) in enumerate(zip(expected, invoke(helper, requests))):
-        assert len(wanted) == len(observed), (index, wanted, observed)
-        for before, after in zip(wanted, observed):
-            compare(before, after, f"extraction/{index}")
-            assert before.line == after["line"], (index, before, after)
+    for index, source in enumerate(sources):
+        yield f"extraction/{index}", {
+            "source": source,
+            "path": "source/perimortem/value.hpp",
+        }
+
+
+def regressions(helper):
+    cases = list(corpus_cases()) + list(extraction_cases())
+    expected = [
+        json.loads(line)
+        for line in Path("validation/data/comment_quality/native.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    ]
+    assert len(cases) == len(expected)
+    requests = []
+    for (name, request), record in zip(cases, expected):
+        assert name == record["id"], name
+        requests.append(request)
+
+    actual = invoke(helper, requests)
+    for record, observed in zip(expected, actual):
+        compare(record["verdict"], observed, record["id"])
+    scaled = invoke(helper, requests * 8)
+    assert scaled == actual * 8
+    print(
+        f"Comment regressions: {len(cases)} fixed score/signal cases; {len(scaled)} repeated cases passed."
+    )
 
 
 def summary(output):
@@ -236,8 +205,6 @@ if __name__ == "__main__":
     subprocess.run([str(patterns)], check=True, timeout=30)
     with tempfile.TemporaryDirectory(prefix="native-comments-") as temporary:
         root = Path(temporary)
-        classifier = model()
-        corpus(helper, classifier, root / "corpus")
-        extraction(helper, classifier)
+        regressions(helper)
         reporting(formatter, root / "report")
         scale(formatter, root / "scale")

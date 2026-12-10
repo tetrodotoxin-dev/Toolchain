@@ -1,6 +1,5 @@
 load("@tetro_project//:project.bzl", "VERSION")
 load("//source/bazel:rules/compilation.bzl", "compilation_database")
-load("//source/bazel:rules/format_python.bzl", "format_python")
 load("//source/bazel:rules/formatter_archive.bzl", "formatter_archive", "formatter_distribution")
 
 # Copyright (c) 2023-present Matt Kaes and contributors
@@ -20,8 +19,6 @@ exports_files(
 toolchains()
 
 format()
-
-format_python()
 
 alias(
     name = "format_native",
