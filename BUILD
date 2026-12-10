@@ -53,6 +53,7 @@ compilation_database(
         "//validation/integration:lifetime",
         "//validation/integration:comment_quality_native",
         "//validation/integration:comment_patterns_native",
+        "//validation/integration:ownership_native",
     ],
 )
 

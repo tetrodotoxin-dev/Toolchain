@@ -99,6 +99,29 @@ auto Ownership::header_budget(unsigned requested) const -> unsigned {
     return requested;
   }
 
+  // Clang's callback interfaces require its full AST declarations. These private
+  // headers are reviewed individually so new adapters keep the normal budget.
+  static constexpr const char* llvm_headers[] = {
+    "source/toolchain/format_native/aliases.hpp",
+    "source/toolchain/format_native/callbacks.hpp",
+    "source/toolchain/format_native/conditions.hpp",
+    "source/toolchain/format_native/directives.hpp",
+    "source/toolchain/format_native/forbidden.hpp",
+    "source/toolchain/format_native/initializers.hpp",
+    "source/toolchain/format_native/memory.hpp",
+    "source/toolchain/format_native/paragraphs.hpp",
+    "source/toolchain/format_native/pch.hpp",
+    "source/toolchain/format_native/returns.hpp",
+    "source/toolchain/format_native/structure.hpp",
+    "source/toolchain/format_native/types.hpp",
+  };
+
+  for (const char* header : llvm_headers) {
+    if (matches("toolchain", header)) {
+      return 0;
+    }
+  }
+
   // MSVC's STL alone exceeds the ordinary 200 ms budget. The native formatter
   // uses a 350 ms baseline while runtime and SDK headers retain the smaller limit.
   return native_formatter() ? 350 : 200;

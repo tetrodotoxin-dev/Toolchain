@@ -23,8 +23,8 @@ class Ownership {
   auto allows_cast(std::string_view operation, std::string_view target) const -> bool;
   auto allows_cpp_header(std::string_view name) const -> bool;
 
-  // Zero uses the project budget. A requested limit overrides that default so
-  // timing probes apply the same threshold across repositories.
+  // A zero request selects project policy. A nonzero limit overrides it.
+  // A zero result exempts a reviewed header from timing checks.
   auto header_budget(unsigned requested) const -> unsigned;
   auto get_relative() const -> const std::string&;
   auto verify(const std::string& path, const std::string& source, Report& report) const -> bool;

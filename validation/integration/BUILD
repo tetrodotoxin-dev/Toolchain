@@ -10,6 +10,20 @@ load(":validation_data.bzl", "validation_data")
 package(default_visibility = ["//:__pkg__"])
 
 cc_binary(
+    name = "ownership_native",
+    testonly = True,
+    srcs = ["ownership_native.cpp"],
+    copts = NATIVE_COPTS,
+    linkopts = NATIVE_LINKOPTS,
+    tags = ["manual"],
+    target_compatible_with = [NATIVE_OS],
+    deps = [
+        "//source:headers",
+        "//source/toolchain/format_native:frontend",
+    ],
+)
+
+cc_binary(
     name = "comment_quality_native",
     testonly = True,
     srcs = ["comment_quality_native.cpp"],
@@ -210,8 +224,12 @@ check(
 check(
     name = "format_native_guards",
     srcs = ["format_native_guards.py"],
-    args = [".bin/bin/$(rootpath //:format_native)"],
+    args = [
+        ".bin/bin/$(rootpath //:format_native)",
+        ".bin/bin/$(rootpath :ownership_native)",
+    ],
     data = [
+        ":ownership_native",
         "//:_format_commands",
         "//:format_native",
         "//source/bazel:rules/.clang-format",

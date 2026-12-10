@@ -222,7 +222,8 @@ class AnalysisConsumer : public clang::ASTConsumer {
       return;
     }
 
-    if (path.ends_with(".hpp") || path.ends_with(".h")) {
+    const bool header = path.ends_with(".hpp") || path.ends_with(".h");
+    if (header && header_budget_ms != 0) {
       const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
           std::chrono::steady_clock::now() - parse_started);
       if (elapsed.count() > header_budget_ms) {
@@ -288,6 +289,7 @@ class AnalysisAction : public clang::ASTFrontendAction {
 
   auto BeginInvocation(clang::CompilerInstance& compiler) -> bool override {
     if (quiet) {
+
       // The base consumer counts diagnostics without printing. Those counts
       // preserve the error status of a failed parse when output is suppressed.
       auto consumer = std::make_unique<clang::DiagnosticConsumer>();
@@ -341,8 +343,10 @@ auto Analysis::run(
 
   auto input = llvm::makeIntrusiveRefCnt<llvm::vfs::InMemoryFileSystem>();
   input->addFile(path, 0, llvm::MemoryBuffer::getMemBufferCopy(source, path));
+
   auto overlay = llvm::makeIntrusiveRefCnt<llvm::vfs::OverlayFileSystem>(files);
   overlay->pushOverlay(input);
+
   const bool parsed = clang::tooling::runToolOnCodeWithArgs(
       std::make_unique<AnalysisAction>(report, replacements, source, path, header_budget_ms, quiet),
       source, overlay, compiler_arguments, path);

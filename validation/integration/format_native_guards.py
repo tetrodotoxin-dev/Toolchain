@@ -220,8 +220,86 @@ def duplicates(formatter, style, root):
     invoke(formatter, style, root, first, second)
 
 
+def header_budgets(formatter, helper, style, root):
+    project(root, "toolchain")
+    approved = (
+        "aliases",
+        "callbacks",
+        "conditions",
+        "directives",
+        "forbidden",
+        "initializers",
+        "memory",
+        "paragraphs",
+        "pch",
+        "returns",
+        "structure",
+        "types",
+    )
+    paths, expected = [], []
+    for name in approved:
+        paths.append(
+            write(root, f"source/toolchain/format_native/{name}.hpp", "#pragma once\n")
+        )
+        expected.append((0, 1))
+
+    for relative, budget in (
+        ("source/toolchain/format_native/new_rule.hpp", 350),
+        ("source/toolchain/format_native/nested/aliases.hpp", 350),
+        ("source/toolchain/public/aliases.hpp", 200),
+    ):
+        paths.append(write(root, relative, "#pragma once\n"))
+        expected.append((budget, 1))
+
+    foreign = root / "foreign"
+    project(foreign)
+    paths.append(
+        write(foreign, "source/toolchain/format_native/aliases.hpp", "#pragma once\n")
+    )
+    expected.append((200, 1))
+    result = subprocess.run(
+        [str(helper), *map(str, paths)], capture_output=True, text=True, timeout=30
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert [
+        tuple(map(int, line.split())) for line in result.stdout.splitlines()
+    ] == expected
+
+    header = paths[0]
+    header.write_text(
+        NOTICE + "#pragma once\n#define TOOLCHAIN_PRIVATE_HEADER 1\n"
+        "namespace Toolchain::FormatNative { struct Aliases {\n"
+        + "".join(f"int field_{index};\n" for index in range(6000))
+        + "}; }\n",
+        encoding="utf-8",
+    )
+    result = invoke(
+        formatter,
+        style,
+        root,
+        "--dry-run",
+        "--header-budget-ms",
+        "1",
+        header,
+        expected=1,
+    )
+    assert "header parsing took" in result.stderr, result.stderr
+
+    header.write_text(
+        NOTICE + "#pragma once\n#define TOOLCHAIN_PRIVATE_HEADER 1\n"
+        "namespace Toolchain::FormatNative { struct Aliases { friend class Peer; }; }\n",
+        encoding="utf-8",
+    )
+    result = invoke(formatter, style, root, "--dry-run", header, expected=1)
+    assert "friend declaration is forbidden" in result.stderr, result.stderr
+    print(
+        "LLVM timing exceptions require reviewed repository paths; explicit limits and other guards remain active."
+    )
+
+
 if __name__ == "__main__":
     formatter = Path(sys.argv[1]).resolve()
+    ownership = Path(sys.argv[2]).resolve()
     style = Path("source/bazel/rules/.clang-format").resolve()
     database = Path(".bin/bin/_format_commands").resolve()
     with tempfile.TemporaryDirectory(prefix="native-guards-") as temporary:
@@ -232,6 +310,7 @@ if __name__ == "__main__":
         numeric(formatter, style, root / "numeric")
         comparisons(formatter, style, root / "comparisons", database)
         duplicates(formatter, style, root / "duplicates")
+        header_budgets(formatter, ownership, style, root / "budgets")
     print(
         "Numeric fallbacks, C interfaces, const comparisons and cross-file type guards passed."
     )
