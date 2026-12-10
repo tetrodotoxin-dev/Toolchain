@@ -6,6 +6,7 @@
 #include <set>
 #include <string>
 #include <utility>
+#include <vector>
 
 using namespace Toolchain::FormatNative;
 
@@ -41,7 +42,8 @@ static auto lexical_breaks(
     const std::string& source,
     const clang::ASTContext& context,
     const std::set<unsigned>& block_endings,
-    std::set<unsigned>& boundaries) -> void {
+    std::set<unsigned>& boundaries,
+    std::vector<clang::tooling::Replacement>& edits) -> void {
   const clang::SourceManager& sources = context.getSourceManager();
   const clang::SourceLocation start = sources.getLocForStartOfFile(sources.getMainFileID());
   clang::Lexer lexer(
@@ -103,6 +105,18 @@ static auto lexical_breaks(
 
       comment_group = standalone || after_opening;
     } else {
+      if (comment_group && boundaries.contains(offset)) {
+        // AST locations point to the macro call. A leading comment starts its
+        // paragraph, so the call follows without another blank line.
+        boundaries.erase(offset);
+        if (blank_before(source, offset)) {
+          const auto last = source.rfind('\n', offset);
+          edits.emplace_back(
+              sources, start.getLocWithOffset(int(previous_end)), unsigned(last) - previous_end,
+              "");
+        }
+      }
+
       comment_group = false;
     }
 
@@ -177,13 +191,18 @@ auto Paragraphs::collect(
     }
   }
 
-  lexical_breaks(source, context, block_endings, boundaries);
+  std::vector<clang::tooling::Replacement> edits;
+  lexical_breaks(source, context, block_endings, boundaries, edits);
   for (const unsigned offset : boundaries) {
     if (blank_before(source, offset)) {
       continue;
     }
 
-    llvm::Error failure = replacements.add(clang::tooling::Replacement(path, offset, 0, "\n\n"));
+    edits.emplace_back(path, offset, 0, "\n\n");
+  }
+
+  for (const auto& edit : edits) {
+    llvm::Error failure = replacements.add(edit);
     if (failure) {
       report.add(path, "paragraph rewrite failed: " + llvm::toString(std::move(failure)));
     }

@@ -20,9 +20,67 @@ def run(formatter, path, *options, expected=0, compiler=()):
     return result.stdout + result.stderr
 
 
+def macro_comments(formatter, root):
+    path = root / "macro_comments.cpp"
+    source = (
+        "void action();\n"
+        "#define RUN() do { /* Body context. */ action(); } while (false)\n"
+        "#define FORWARD() RUN()\n"
+        "#define PASS(expression) expression\n"
+    )
+    expected = []
+    for control, ending in (
+        ("if (ready) { action(); }", "}"),
+        ("for (int index = 0; index < 1; ++index) { action(); }", "}"),
+        ("do { action(); } while (ready);", "} while (ready);"),
+        ("if (ready) action();", "}"),
+        ("{ action(); }", "}"),
+        ("try { action(); } catch (...) { action(); }", "}"),
+        ("if (ready) { action(); } // Previous context.", "}  // Previous context."),
+    ):
+        for block in (False, True):
+            for gap in ("", "\n"):
+                for invocation in ("RUN();", "FORWARD();", "PASS(action());"):
+                    index = len(expected)
+                    comment = (
+                        f"/* Case {index}.\n * Code context. */"
+                        if block
+                        else f"// Case {index}.\n// Code context."
+                    )
+                    source += (
+                        f"auto case_{index}(bool ready) -> void {{\n{control}\n"
+                        f"{comment}\n{gap}{invocation}\n}}\n"
+                    )
+                    indented = comment.replace("\n", "\n  ")
+                    expected.append(f"{ending}\n\n  {indented}\n  {invocation}")
+    source += (
+        "auto first() -> void {\n// First context.\nRUN();\n}\n"
+        "auto direct(bool ready) -> void {\nif (ready) { action(); }\nRUN();\n}\n"
+        "auto trailing(bool ready) -> void {\nif (ready) { action(); } "
+        "// Trailing context.\nRUN();\n}\n"
+        "auto guarded(bool ready) -> void {\nif (ready) { action(); }\n"
+        "#if 1\n// Guard context.\n\nRUN();\n#endif\n}\n"
+    )
+    path.write_text(source, encoding="utf-8")
+    run(formatter, path)
+    formatted = path.read_text(encoding="utf-8")
+    for snippet in expected:
+        assert snippet in formatted, snippet + "\n" + formatted
+    assert "auto first() -> void {\n  // First context.\n  RUN();" in formatted
+    assert "}\n\n  RUN();" in formatted
+    assert "}  // Trailing context.\n\n  RUN();" in formatted
+    assert "#if 1\n\n  // Guard context.\n  RUN();\n\n#endif" in formatted
+    assert "/* Body context. */" in formatted
+    run(formatter, path, "--check")
+    assert path.read_text(encoding="utf-8") == formatted
+    print(f"Macro paragraphs: {len(expected)} cases and repeated formatting passed.")
+
+
 def main(formatter):
     with tempfile.TemporaryDirectory(prefix="tetro-native-format-") as temporary:
         root = Path(temporary)
+
+        macro_comments(formatter, root)
 
         dependent = root / "dependent.cpp"
         dependent.write_text(
