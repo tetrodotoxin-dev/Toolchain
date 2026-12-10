@@ -21,6 +21,7 @@ class Ownership {
   auto matches(const char* project, const char* relative) const -> bool;
   auto native_formatter() const -> bool;
   auto allows_cast(std::string_view operation, std::string_view target) const -> bool;
+  auto allows_cpp_header(std::string_view name) const -> bool;
 
   // Zero uses the project budget. A requested limit overrides that default so
   // timing probes apply the same threshold across repositories.

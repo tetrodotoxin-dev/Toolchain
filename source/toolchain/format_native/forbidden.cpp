@@ -54,8 +54,15 @@ auto Forbidden::run(const clang::ast_matchers::MatchFinder::MatchResult& match) 
   }
 
   const auto* lambda = match.Nodes.getNodeAs<clang::LambdaExpr>("forbidden_lambda");
-  if (lambda != nullptr && lambda->isMutable()) {
-    add_location(mutable_declarations, lambda->getBeginLoc());
+  if (lambda != nullptr) {
+
+    // An explicit object parameter can make the call operator nonconst without
+    // a mutable declaration. Sort uses that form for its recursive callback.
+    const bool explicit_object = lambda->getCallOperator()->isExplicitObjectMemberFunction();
+    const bool mutable_lambda = lambda->isMutable() && !explicit_object;
+    if (mutable_lambda) {
+      add_location(mutable_declarations, lambda->getBeginLoc());
+    }
   }
 
   const auto* record = match.Nodes.getNodeAs<clang::TagDecl>("forbidden_forward");
@@ -87,7 +94,12 @@ auto Forbidden::run(const clang::ast_matchers::MatchFinder::MatchResult& match) 
   if (reference != nullptr) {
     function = llvm::dyn_cast<clang::FunctionDecl>(reference->getDecl());
   }
-  if (function == nullptr || function->getIdentifier() == nullptr) {
+
+  if (function == nullptr) {
+    return;
+  }
+
+  if (function->getIdentifier() == nullptr) {
     return;
   }
 
@@ -95,7 +107,9 @@ auto Forbidden::run(const clang::ast_matchers::MatchFinder::MatchResult& match) 
   const bool unreachable =
       name == "__builtin_unreachable" || (name == "unreachable" && function->isInStdNamespace());
   bool assumption = false;
-  if (name == "__assume" && call != nullptr && call->getNumArgs() == 1) {
+  const bool assumption_name = name == "__assume";
+  const bool single_argument = call != nullptr ? call->getNumArgs() == 1 : false;
+  if (assumption_name && single_argument) {
     clang::Expr::EvalResult result;
     if (call->getArg(0)->EvaluateAsInt(result, *match.Context)) {
       assumption = result.Val.getInt().isZero();

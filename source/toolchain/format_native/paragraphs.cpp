@@ -29,9 +29,8 @@ static auto rank_of(const clang::Stmt& statement) -> int {
   }
 
   if (llvm::isa<
-          clang::IfStmt, clang::ForStmt, clang::CXXForRangeStmt,
-          clang::WhileStmt, clang::DoStmt, clang::SwitchStmt, clang::CXXTryStmt,
-          clang::CompoundStmt>(statement)) {
+          clang::IfStmt, clang::ForStmt, clang::CXXForRangeStmt, clang::WhileStmt, clang::DoStmt,
+          clang::SwitchStmt, clang::CXXTryStmt, clang::CompoundStmt>(statement)) {
     return 2;
   }
 
@@ -44,12 +43,11 @@ static auto lexical_breaks(
     const std::set<unsigned>& block_endings,
     std::set<unsigned>& boundaries) -> void {
   const clang::SourceManager& sources = context.getSourceManager();
-  const clang::SourceLocation start =
-      sources.getLocForStartOfFile(sources.getMainFileID());
+  const clang::SourceLocation start = sources.getLocForStartOfFile(sources.getMainFileID());
   clang::Lexer lexer(
-      start, context.getLangOpts(), source.data(), source.data(),
-      source.data() + source.size());
+      start, context.getLangOpts(), source.data(), source.data(), source.data() + source.size());
   lexer.SetCommentRetentionState(true);
+
   bool directive = false;
   bool braced = false;
   bool complete = false;
@@ -75,8 +73,7 @@ static auto lexical_breaks(
     }
 
     const llvm::StringRef spelling(source.data() + offset, token.getLength());
-    const bool continuation =
-        spelling == "else" || spelling == "catch" || spelling == "while";
+    const bool continuation = spelling == "else" || spelling == "catch" || spelling == "while";
     const bool closing = token.is(clang::tok::r_brace);
     const bool semicolon = token.is(clang::tok::semi);
     const bool comment = token.is(clang::tok::comment);
@@ -85,9 +82,8 @@ static auto lexical_breaks(
       complete = true;
     } else if (braced && !trailing) {
       const bool attached = token.isOneOf(
-          clang::tok::l_paren, clang::tok::r_paren, clang::tok::r_square,
-          clang::tok::comma, clang::tok::coloncolon, clang::tok::period,
-          clang::tok::arrow);
+          clang::tok::l_paren, clang::tok::r_paren, clang::tok::r_square, clang::tok::comma,
+          clang::tok::coloncolon, clang::tok::period, clang::tok::arrow);
       if (complete && !closing && !continuation && !attached) {
         boundaries.insert(offset);
       }
@@ -117,8 +113,7 @@ static auto lexical_breaks(
   }
 }
 
-auto Paragraphs::run(const clang::ast_matchers::MatchFinder::MatchResult& match)
-    -> void {
+auto Paragraphs::run(const clang::ast_matchers::MatchFinder::MatchResult& match) -> void {
   const auto* scope = match.Nodes.getNodeAs<clang::CompoundStmt>("paragraph");
   if (scope != nullptr) {
     scopes.push_back(scope);
@@ -145,18 +140,18 @@ auto Paragraphs::collect(
     unsigned previous_end = sources.getFileOffset(scope->getLBracLoc()) + 1;
     for (const clang::Stmt* statement : scope->body()) {
       const clang::SourceLocation location = statement->getBeginLoc();
-      if (location.isInvalid() || statement->getEndLoc().isInvalid() ||
-          location.isMacroID() || statement->getEndLoc().isMacroID()) {
+      if (location.isInvalid() || statement->getEndLoc().isInvalid() || location.isMacroID() ||
+          statement->getEndLoc().isMacroID()) {
         state = -1;
         continue;
       }
 
       const unsigned offset = sources.getFileOffset(location);
-      const std::string gap =
-          source.substr(previous_end, offset - previous_end);
-      const bool comment = gap.find("//") != std::string::npos ||
-                           gap.find("/*") != std::string::npos;
-      if (blank_before(source, offset) || comment) {
+      const std::string gap = source.substr(previous_end, offset - previous_end);
+      const bool comment =
+          gap.find("//") != std::string::npos || gap.find("/*") != std::string::npos;
+      const bool blank = blank_before(source, offset);
+      if (blank || comment) {
         state = -1;
       }
 
@@ -178,12 +173,9 @@ auto Paragraphs::collect(
       continue;
     }
 
-    llvm::Error failure =
-        replacements.add(clang::tooling::Replacement(path, offset, 0, "\n\n"));
+    llvm::Error failure = replacements.add(clang::tooling::Replacement(path, offset, 0, "\n\n"));
     if (failure) {
-      report.add(
-          path,
-          "paragraph rewrite failed: " + llvm::toString(std::move(failure)));
+      report.add(path, "paragraph rewrite failed: " + llvm::toString(std::move(failure)));
     }
   }
 }

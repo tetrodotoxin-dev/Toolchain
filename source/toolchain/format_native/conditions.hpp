@@ -12,13 +12,12 @@
 
 namespace Toolchain::FormatNative {
 
-// Conditions checks if expressions after resolving calls and parameter types.
-// Const queries remain usable in compound checks when they expose no writable
-// arguments or results.
+// Conditions keeps state changes visible before compound if checks.
+// Const queries remain usable only when their signatures expose no writable
+// arguments or results. Unresolved calls require named results.
 class Conditions : public clang::ast_matchers::MatchFinder::MatchCallback {
  public:
-  auto run(const clang::ast_matchers::MatchFinder::MatchResult& match)
-      -> void override;
+  auto run(const clang::ast_matchers::MatchFinder::MatchResult& match) -> void override;
 
   auto collect(const clang::ASTContext& context, Report& report) const -> void;
 

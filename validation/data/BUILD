@@ -21,16 +21,20 @@ cc_library(
 cc_library(
     name = "compilation_fixture",
     testonly = True,
-    srcs = ["compilation/value.c", "compilation/value.cpp"],
+    srcs = [
+        "compilation/value.c",
+        "compilation/value.cpp",
+    ],
     hdrs = ["compilation/flags.h"],
+    copts = ["-DUSER_FLAG=71"],
     defines = ["PUBLIC_FLAG=23"],
     local_defines = ["LOCAL_FLAG=41"],
-    copts = ["-DUSER_FLAG=71"],
     deps = [":compilation_dependency"],
 )
 
 exports_files(
     [
+        "format_native/data.h.txt",
         "sdk/toolchain.build.tpl",
     ],
 )

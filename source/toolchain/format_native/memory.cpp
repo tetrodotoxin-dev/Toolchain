@@ -16,6 +16,7 @@ class MemoryIncludes : public clang::PPCallbacks {
  public:
   MemoryIncludes(clang::SourceManager& sources, Report& report)
       : sources(sources), report(report) {}
+
   auto InclusionDirective(
       clang::SourceLocation location,
       const clang::Token&,
@@ -28,7 +29,8 @@ class MemoryIncludes : public clang::PPCallbacks {
       const clang::Module*,
       bool,
       clang::SrcMgr::CharacteristicKind) -> void override {
-    if (file == "string.h" && sources.isWrittenInMainFile(location)) {
+    const bool string_header = file == "string.h";
+    if (string_header && sources.isWrittenInMainFile(location)) {
       const auto presumed = sources.getPresumedLoc(location);
       report.add(
           std::string(presumed.getFilename()) + ":" + std::to_string(presumed.getLine()),
@@ -112,8 +114,13 @@ auto Memory::collect(const std::string& path, const clang::ASTContext& context, 
 
   for (const auto* reference : references) {
     const auto* function = llvm::dyn_cast<clang::FunctionDecl>(reference->getDecl());
-    if (function == nullptr || function->getIdentifier() == nullptr ||
-        llvm::isa<clang::CXXMethodDecl>(function)) {
+    if (function == nullptr) {
+      continue;
+    }
+
+    const bool named = function->getIdentifier() != nullptr;
+    const bool method = llvm::isa<clang::CXXMethodDecl>(function);
+    if (!named || method) {
       continue;
     }
 
@@ -125,8 +132,10 @@ auto Memory::collect(const std::string& path, const clang::ASTContext& context, 
       }
 
       finding(reference->getBeginLoc(), "raw byte operations belong in Perimortem Data");
-    } else if (allocator(name) && !allowed_allocator(owner, name)) {
-      finding(reference->getBeginLoc(), "raw allocation belongs in a reviewed allocator");
+    } else if (allocator(name)) {
+      if (!allowed_allocator(owner, name)) {
+        finding(reference->getBeginLoc(), "raw allocation belongs in a reviewed allocator");
+      }
     }
   }
 

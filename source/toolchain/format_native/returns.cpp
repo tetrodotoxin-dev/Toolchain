@@ -60,10 +60,21 @@ auto Returns::collect(
   const auto& language = context.getLangOpts();
   std::set<unsigned> seen;
   for (const auto* function : functions) {
-    if (function->isImplicit() || function->isExternC() ||
-        llvm::isa<clang::CXXConstructorDecl>(function) ||
-        llvm::isa<clang::CXXDestructorDecl>(function) ||
-        llvm::isa<clang::CXXConversionDecl>(function)) {
+
+    // Global .h functions retain C syntax when their header is parsed as C++.
+    // Fusion headers use namespaces for their additional C++ interface.
+    const bool c_header = path.ends_with(".h");
+    const bool global_function = function->getDeclContext()->isTranslationUnit();
+    if (c_header && global_function) {
+      continue;
+    }
+
+    const bool implicit = function->isImplicit();
+    const bool c_linkage = function->isExternC();
+    const bool special = llvm::isa<clang::CXXConstructorDecl>(function) ||
+                         llvm::isa<clang::CXXDestructorDecl>(function) ||
+                         llvm::isa<clang::CXXConversionDecl>(function);
+    if (implicit || c_linkage || special) {
       continue;
     }
 
@@ -92,6 +103,7 @@ auto Returns::collect(
       }
 
       prefix_tokens.push_back(prefix_token);
+
       const auto next = clang::Lexer::findNextToken(prefix_token.getLocation(), sources, language);
       prefix_location = next ? next->getLocation() : clang::SourceLocation();
     }
@@ -108,7 +120,12 @@ auto Returns::collect(
     const unsigned last = sources.getFileOffset(
         clang::Lexer::getLocForEndOfToken(range.getEnd(), 0, sources, language));
     const auto name = function->getNameInfo().getBeginLoc();
-    if (last > sources.getFileOffset(name) || !seen.insert(first).second) {
+    if (last > sources.getFileOffset(name)) {
+      continue;
+    }
+
+    const bool first_declaration = seen.insert(first).second;
+    if (!first_declaration) {
       continue;
     }
 
@@ -160,7 +177,9 @@ auto Returns::collect(
         pending.add(clang::tooling::Replacement(path, first, last - first, "auto"));
     llvm::Error suffix = pending.add(
         clang::tooling::Replacement(path, sources.getFileOffset(insertion), 0, " -> " + *result));
-    if (prefix || suffix) {
+    const bool prefix_failed = bool(prefix);
+    const bool suffix_failed = bool(suffix);
+    if (prefix_failed || suffix_failed) {
       report.add(
           path, "return type rewrite failed: " +
                     llvm::toString(llvm::joinErrors(std::move(prefix), std::move(suffix))));

@@ -48,8 +48,9 @@ class Preamble : public clang::PPCallbacks {
   auto MacroDefined(const clang::Token& token, const clang::MacroDirective* directive)
       -> void override {
     const auto& sources = processor.getSourceManager();
-    if (!sources.isWrittenInMainFile(token.getLocation()) ||
-        token.getIdentifierInfo()->getName() != "TOOLCHAIN_PRIVATE_HEADER") {
+    const bool marker = sources.isWrittenInMainFile(token.getLocation()) &&
+                        token.getIdentifierInfo()->getName() == "TOOLCHAIN_PRIVATE_HEADER";
+    if (!marker) {
       return;
     }
 
@@ -70,8 +71,9 @@ class Preamble : public clang::PPCallbacks {
       const clang::Token& token,
       const clang::MacroDefinition&,
       const clang::MacroDirective*) -> void override {
-    if (processor.getSourceManager().isWrittenInMainFile(token.getLocation()) &&
-        token.getIdentifierInfo()->getName() == "TOOLCHAIN_PRIVATE_HEADER") {
+    const bool marker = processor.getSourceManager().isWrittenInMainFile(token.getLocation()) &&
+                        token.getIdentifierInfo()->getName() == "TOOLCHAIN_PRIVATE_HEADER";
+    if (marker) {
       marked = false;
       report.add(path, "private header classification is not redefined or undefined");
     }
@@ -114,21 +116,24 @@ class Preamble : public clang::PPCallbacks {
     }
 
     const auto own = std::filesystem::path(path).replace_extension(".hpp");
-    if (!included && path.ends_with(".cpp") && std::filesystem::is_regular_file(own)) {
+    const bool missing_initial_header =
+        !included && path.ends_with(".cpp") && std::filesystem::is_regular_file(own);
+    if (missing_initial_header) {
       auto relative =
           std::filesystem::path(owner.get_relative()).replace_extension(".hpp").generic_string();
       if (relative.starts_with("source/")) {
         relative.erase(0, 7);
       }
 
-      if (!relative.empty() && (angled || file != relative)) {
+      const bool different_header = !relative.empty() && (angled || file != relative);
+      if (different_header) {
         report.add(path, "implementation begins with its matching header \"" + relative + "\"");
       }
     }
 
     included = true;
-    if (angled && !file.ends_with(".h") && !owner.native_formatter() &&
-        !owner.matches("toolchain", "validation/integration/lifetime.cpp")) {
+    const bool allowed_cpp_header = owner.allows_cpp_header(file);
+    if (angled && !file.ends_with(".h") && !allowed_cpp_header) {
       report.add(path, "system includes use C headers ending in .h");
     }
 
@@ -205,12 +210,14 @@ auto Structure::collect(
     const auto presumed = sources.getPresumedLoc(location);
     report.add(path + ":" + std::to_string(presumed.getLine()), message);
   };
+
   const bool source_file = owner.get_relative().starts_with("source/") ||
                            owner.get_relative().starts_with("validation/");
   for (const auto* declaration : imports) {
     if (!source_file) {
       continue;
     }
+
     const auto name = declaration->getNominatedNamespace()->getQualifiedNameAsString();
     const auto separator = name.find("::");
     if (header || separator == std::string::npos ||
@@ -244,6 +251,7 @@ auto Structure::collect(
     if (!source_file) {
       continue;
     }
+
     finding(
         declaration->getBeginLoc(),
         "namespace aliases hide source ownership; use the owning namespace");
@@ -268,7 +276,8 @@ auto Structure::collect(
     ++part;
     for (; part != relative.end(); ++part) {
       auto following = part;
-      if (++following == relative.end()) {
+      ++following;
+      if (following == relative.end()) {
         break;
       }
 
@@ -285,8 +294,9 @@ auto Structure::collect(
     }
 
     const auto* scope = declaration->getDeclContext();
-    if ((!scope->isNamespace() && !scope->isTranslationUnit()) ||
-        compiler_extension(owner, scope)) {
+    const bool namespace_scope = scope->isNamespace() || scope->isTranslationUnit();
+    const bool extension = namespace_scope && compiler_extension(owner, scope);
+    if (!namespace_scope || extension) {
       continue;
     }
 
@@ -303,7 +313,9 @@ auto Structure::collect(
     }
 
     families.insert(identity);
-    if (owned && !private_header && !prelude && declaration->getName() != expected_object) {
+
+    const bool expected_name = declaration->getName() == expected_object;
+    if (owned && !private_header && !prelude && !expected_name) {
       finding(declaration->getBeginLoc(), "public header primary type is " + expected_object);
     }
   }
@@ -329,11 +341,13 @@ auto Structure::collect(
       }
     }
 
-    if (continued || compiler_extension(owner, declaration)) {
+    const bool extension = !continued && compiler_extension(owner, declaration);
+    if (continued || extension) {
       continue;
     }
 
     checked = true;
+
     const auto name = declaration->getQualifiedNameAsString();
     found = found || name == expected_namespace;
     if (name != expected_namespace) {

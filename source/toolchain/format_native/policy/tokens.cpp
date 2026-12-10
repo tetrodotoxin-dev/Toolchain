@@ -15,6 +15,7 @@ Policy::Tokens::Tokens(std::string_view source) {
   language.CPlusPlus11 = true;
   language.CPlusPlus20 = true;
   language.LineComment = true;
+
   const auto buffer = llvm::MemoryBuffer::getMemBufferCopy(source);
   const auto origin = clang::SourceLocation::getFromRawEncoding(1);
   clang::Lexer lexer(
@@ -41,7 +42,9 @@ Policy::Tokens::Tokens(std::string_view source) {
   }
 
   for (std::size_t index = 0; index + 1 < values.size(); ++index) {
-    if (values[index].text != "#" || !values[index].starts_line) {
+    const bool hash = values[index].text == "#";
+    const bool starts_line = values[index].starts_line;
+    if (!hash || !starts_line) {
       continue;
     }
 

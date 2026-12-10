@@ -8,6 +8,7 @@
 using namespace Toolchain::FormatNative;
 
 static auto constructor_range(const clang::Expr* expression) -> clang::SourceRange {
+
   // Uninstantiated constructor arguments can be untyped ParenListExpr nodes.
   // Their parentheses already have the required spelling.
   if (llvm::isa<clang::ParenListExpr>(expression)) {
@@ -19,6 +20,7 @@ static auto constructor_range(const clang::Expr* expression) -> clang::SourceRan
   }
 
   expression = expression->IgnoreImplicit();
+
   const auto* constructor = llvm::dyn_cast<clang::CXXConstructExpr>(expression);
   if (constructor != nullptr) {
     if (constructor->isStdInitListInitialization()) {
@@ -44,6 +46,7 @@ static auto constructor_range(const clang::Expr* expression) -> clang::SourceRan
 
   const auto* record = expression->getType()->getAsCXXRecordDecl();
   if (record != nullptr) {
+
     // Parenthesized aggregate initialization does not extend a reference
     // member's temporary lifetime. Keep that author decision explicit.
     for (const auto* field : record->fields()) {
@@ -154,6 +157,7 @@ auto Initializers::collect(
 
     ranges.push_back({range, " = " + name + "(", ")"});
   };
+
   for (const auto* variable : variables) {
     if (variable->getInitStyle() != clang::VarDecl::ListInit ||
         variable->getType()->isArrayType()) {
@@ -206,7 +210,12 @@ auto Initializers::collect(
     const auto opening = clang::Lexer::getSourceText(
         clang::CharSourceRange::getTokenRange(range.getBegin(), range.getBegin()), sources,
         context.getLangOpts());
-    if (opening != "{" || !seen.insert(range.getBegin().getRawEncoding()).second) {
+    if (opening != "{") {
+      continue;
+    }
+
+    const bool first_range = seen.insert(range.getBegin().getRawEncoding()).second;
+    if (!first_range) {
       continue;
     }
 
@@ -216,7 +225,9 @@ auto Initializers::collect(
             path, sources.getFileOffset(range.getBegin()), 1, edit.opening));
     llvm::Error second = pending.add(
         clang::tooling::Replacement(path, sources.getFileOffset(range.getEnd()), 1, edit.closing));
-    if (first || second) {
+    const bool first_failed = bool(first);
+    const bool second_failed = bool(second);
+    if (first_failed || second_failed) {
       report.add(
           path, "initializer rewrite failed: " +
                     llvm::toString(llvm::joinErrors(std::move(first), std::move(second))));

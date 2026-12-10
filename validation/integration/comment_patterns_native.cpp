@@ -29,8 +29,9 @@ static auto captures() -> bool {
       for (S32 iteration = 0; iteration < 256; ++iteration) {
         Comments::Pattern::Match match;
         const bool found = Comments::Pattern::find(R"(^([0-9]+): ([^:]+)$)", source, match);
-        if (!found || match.groups.size() != 3 || match.groups[1] != identifier ||
-            match.groups[2] != "na\xc3\xafve \xce\xbb") {
+        const bool captures = found && match.groups.size() == 3 && match.groups[1] == identifier &&
+                              match.groups[2] == "na\xc3\xafve \xce\xbb";
+        if (!captures) {
           valid = false;
           return;
         }

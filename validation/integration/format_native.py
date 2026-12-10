@@ -9,9 +9,9 @@ import sys
 import tempfile
 
 
-def run(formatter, path, *options, expected=0):
+def run(formatter, path, *options, expected=0, compiler=()):
     result = subprocess.run(
-        [str(formatter), "--no_comment_checks", *options, str(path), "--", "-std=c++23", "-xc++"],
+        [str(formatter), "--no_comment_checks", *options, str(path), "--", "-std=c++23", "-xc++", *compiler],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -649,7 +649,7 @@ def main(formatter):
             "void use() { uint32_t value = 1; (void)value; }\n",
             encoding="utf-8",
         )
-        run(formatter, distinct)
+        run(formatter, distinct, compiler=["--target=x86_64-pc-windows-msvc"])
         assert "U32 value = 1;" in distinct.read_text(
             encoding="utf-8"
         )
@@ -744,6 +744,14 @@ def main(formatter):
         assert diagnostic.count("mutable is forbidden") == 2, diagnostic
         assert diagnostic.count("forward declarations are forbidden") == 1, diagnostic
         assert diagnostic.count("__builtin_unreachable is forbidden") == 2, diagnostic
+        recursive = root / "recursive.cpp"
+        recursive.write_text(
+            "void use() { auto recurse = [](this auto&& self, int count) -> int { "
+            "if (count == 0) { return 0; } return self(count - 1); }; "
+            "(void)recurse(3); }\n", encoding="utf-8")
+        run(formatter, recursive)
+        run(formatter, recursive, "--check")
+
         assumption = root / "assumption.cpp"
         assumption.write_text("void use(bool ready) { __assume(ready); __assume(false); }\n", encoding="utf-8")
         result = subprocess.run([str(formatter), "--no_comment_checks", "--dry-run", str(assumption), "--", "-std=c++23", "-fms-extensions"], capture_output=True, text=True)

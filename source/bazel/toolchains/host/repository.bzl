@@ -29,6 +29,10 @@ def _host(ctx):
         include = root + "/lib/clang/" + record["resource"] + "/include"
         build = component(ctx, "LLVM", record)
     values = {"HOST_SYSTEM": info["system"], "RESOURCE_INCLUDE": include}
+    values["DEVELOPMENT_INCLUDES"] = [
+        info["components"][name]["path"] + "/include"
+        for name in ["llvm_development", "pcre2"]
+    ]
     for name, executable in {
         "CXX": "clang++",
         "CLANG": "clang-cl",

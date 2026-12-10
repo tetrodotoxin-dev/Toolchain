@@ -7,8 +7,9 @@
 
 namespace Toolchain::FormatNative {
 
-// Header keeps the project copyright notice consistent in C++ source files.
-// An unfamiliar copyright stays untouched for review.
+// Header applies the shared project notice to C and C++ sources.
+// Other copyright holders require manual review so formatting never discards
+// their attribution.
 class Header {
  public:
   static auto normalize(const std::string& source, std::string& output) -> bool;

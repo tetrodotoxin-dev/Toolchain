@@ -7,6 +7,7 @@
 #include "llvm/Support/JSON.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/SHA256.h"
+#include "toolchain/format_native/policy/tokens.hpp"
 
 #include <filesystem>
 
@@ -76,6 +77,23 @@ auto Ownership::allows_cast(std::string_view operation, std::string_view target)
          matches("toolchain", "source/toolchain/format_native/comments/pattern.cpp");
 }
 
+auto Ownership::allows_cpp_header(std::string_view name) const -> bool {
+  if (native_formatter()) {
+    return true;
+  }
+
+  if (matches("toolchain", "validation/integration/lifetime.cpp")) {
+    return name == "atomic" || name == "new";
+  }
+
+  if (matches("toolchain", "validation/integration/comment_patterns_native.cpp")) {
+    return name == "atomic" || name == "barrier" || name == "iostream" || name == "string" ||
+           name == "thread" || name == "vector";
+  }
+
+  return false;
+}
+
 auto Ownership::header_budget(unsigned requested) const -> unsigned {
   if (requested != 0) {
     return requested;
@@ -94,9 +112,9 @@ auto Ownership::verify(const std::string& path, const std::string& source, Repor
     -> bool {
   const char* expected = nullptr;
   if (matches("perimortem", "source/perimortem/core/data.h")) {
-    expected = "69344b49cbdc50c44bcaed69b4bf63fb642b1f18fc5a90a2cc4b4b567841fffb";
+    expected = "f7ff797bfa70acf71cdf33b35c15f982834c3f5af9a13b09efb2558c101b09d6";
   } else if (matches("perimortem", "source/perimortem/core/data.hpp")) {
-    expected = "45968ff0f51c762ebe6f5c4e26646b25bb0e42a6ca3bec4a57ecc1e50d27a222";
+    expected = "febc8d36f3278b7276f6f3e5efe75e1bc29faf74b6909230cb2680a01903e1e5";
   }
 
   if (expected == nullptr) {
@@ -104,13 +122,25 @@ auto Ownership::verify(const std::string& path, const std::string& source, Repor
   }
 
   llvm::SHA256 digest;
-  digest.update(source);
-  if (llvm::toHex(digest.final(), true) == expected) {
+
+  // Only code tokens contribute to the reviewed digest, so formatting and
+  // comment edits cannot add new builtin operations to the approved boundary.
+  const Policy::Tokens tokens(source);
+  for (const auto& token : tokens.values) {
+    digest.update(std::to_string(token.text.size()));
+    digest.update(":");
+    digest.update(token.text);
+  }
+
+  const auto actual = llvm::toHex(digest.final(), true);
+  if (actual == expected) {
     return true;
   }
 
   report.add(
       path,
-      "foundational header differs from its reviewed SHA-256; source policy review is required");
+      "foundational header code differs from its reviewed SHA-256; source policy review is "
+      "required (" +
+          actual + ")");
   return false;
 }

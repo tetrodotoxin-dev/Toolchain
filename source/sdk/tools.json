@@ -5,7 +5,12 @@
     "archives": {
       "windows": {
         "asset": "toolchain-0.9.0-formatter-windows-x86_64.zip",
-        "sha256": "3e8fd4feba21246a72bfe63d05a773f0e30a64f678f1d8f12416399ba49c4b24"
+        "sha256": "27f7fd9ab1b0b2045cf727c2dec40fdee0d6cbde1abb207334dc8524d22d18f6"
+      },
+      "linux": {
+        "asset": "toolchain-0.9.0-formatter-linux-x86_64.zip",
+        "revision": 2,
+        "sha256": "2f8fe311257a3e0b8a0defbaa2285771cc90f24d1782b3534ae6bb66fc69a593"
       }
     }
   },
@@ -30,7 +35,15 @@
       },
       "linux": {
         "asset": "LLVM-22.1.8-Linux-X64.tar.xz",
-        "sha256": "df0e1ecf16caf3489a272a5eea4eec9b0d82878f6477fa309504f918a0006384"
+        "sha256": "df0e1ecf16caf3489a272a5eea4eec9b0d82878f6477fa309504f918a0006384",
+        "revision": 3,
+        "snapshot": "20260925T000000Z",
+        "packages": {
+          "zlib1g": {"path": "pool/main/z/zlib/zlib1g_1.2.11.dfsg-2ubuntu9.2_amd64.deb", "sha256": "9dc17e51a1be2d9ed63b7b84ef0e4e29c5abe6f1bc62cb03e7181483cce8a2f2"},
+          "zlib1g-dev": {"path": "pool/main/z/zlib/zlib1g-dev_1.2.11.dfsg-2ubuntu9.2_amd64.deb", "sha256": "679f94589586a433c31fa9f705a6fd2e3bfa2407542ba06227ce14f821647764"},
+          "libzstd1": {"path": "pool/main/libz/libzstd/libzstd1_1.4.8+dfsg-3build1_amd64.deb", "sha256": "ae7db00ce8b093e50c994518b90203544e063b4bc574836a048bb142b950b2c9"},
+          "libzstd-dev": {"path": "pool/main/libz/libzstd/libzstd-dev_1.4.8+dfsg-3build1_amd64.deb", "sha256": "971297916405f1f184ec0ee5f18734b448a80b45813fe40ff2e00b77609689e7"}
+        }
       }
     }
   },

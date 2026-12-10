@@ -1,8 +1,10 @@
 # Copyright (c) 2023-present Matt Kaes and contributors
 
-load("@llvm_development//:settings.bzl", "LLVM_DEVELOPMENT", "LLVM_LIBRARIES", "PCRE2")
+load("@host_tools//:settings.bzl", "HOST_SYSTEM")
+load("@llvm_development//:settings.bzl", "PCRE2")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load(":configuration.bzl", "NATIVE_COPTS", "NATIVE_LINKOPTS", "NATIVE_OS")
 load(":pch.bzl", "formatter_pch")
 
 package(default_visibility = ["//visibility:public"])
@@ -11,19 +13,19 @@ cc_library(
     name = "comments",
     srcs = glob(["comments/*.cpp"]),
     hdrs = glob(["comments/*.hpp"]),
-    includes = ["../.."],
-    copts = ["/imsvc" + LLVM_DEVELOPMENT + "/include", "/imsvc" + PCRE2 + "/include", "/MT"],
     additional_compiler_inputs = ["@llvm_development//:matcher"],
-    linkopts = [PCRE2 + "/lib/pcre2-8-static.lib"],
-    target_compatible_with = ["@platforms//os:windows"],
+    copts = NATIVE_COPTS + [("/imsvc" if HOST_SYSTEM == "windows" else "-isystem") + PCRE2 + "/include"],
+    includes = ["../.."],
+    linkopts = [PCRE2 + ("/lib/pcre2-8-static.lib" if HOST_SYSTEM == "windows" else "/lib/libpcre2-8.a")],
+    target_compatible_with = [NATIVE_OS],
 )
 
 formatter_pch(
     name = "pch",
-    source = "pch.cpp",
+    copts = NATIVE_COPTS,
     header = "pch.hpp",
-    copts = ["/imsvc" + LLVM_DEVELOPMENT + "/include", "/MT"],
-    target_compatible_with = ["@platforms//os:windows"],
+    source = "pch.cpp",
+    target_compatible_with = [NATIVE_OS],
 )
 
 _ANALYSIS_SOURCES = [
@@ -53,7 +55,13 @@ _ANALYSIS_SOURCES = [
     "structure.hpp",
     "types.cpp",
     "types.hpp",
-] + glob(["policy/*.cpp", "policy/*.hpp"], exclude = ["policy/tokens.hpp"])
+] + glob(
+    [
+        "policy/*.cpp",
+        "policy/*.hpp",
+    ],
+    exclude = ["policy/tokens.hpp"],
+)
 
 _ANALYSIS_HEADERS = [
     "analysis.hpp",
@@ -65,53 +73,67 @@ _ANALYSIS_HEADERS = [
 
 cc_library(
     name = "analysis",
-    deps = [":comments"],
     srcs = _ANALYSIS_SOURCES,
     hdrs = _ANALYSIS_HEADERS,
-    includes = ["../.."],
-    copts = [
-        "/imsvc" + LLVM_DEVELOPMENT + "/include",
-        "/MT",
+    additional_compiler_inputs = [
+        ":pch",
+        "@llvm_development//:files",
+    ],
+    copts = NATIVE_COPTS + [
         "/Yutoolchain/format_native/pch.hpp",
         "/FItoolchain/format_native/pch.hpp",
         "/Fp$(location :pch)",
+    ] if HOST_SYSTEM == "windows" else NATIVE_COPTS + [
+        "-include-pch",
+        "$(location :pch)",
+        "-include",
+        "toolchain/format_native/pch.hpp",
     ],
-    additional_compiler_inputs = [":pch", "@llvm_development//:files"],
-    target_compatible_with = ["@platforms//os:windows"],
+    includes = ["../.."],
+    target_compatible_with = [NATIVE_OS],
+    deps = [":comments"],
 )
 
 cc_library(
     name = "frontend",
     srcs = glob(
-        ["*.cpp", "*.hpp"],
-        exclude = _ANALYSIS_SOURCES + _ANALYSIS_HEADERS + ["pch.cpp", "main.cpp"],
+        [
+            "*.cpp",
+            "*.hpp",
+        ],
+        exclude = _ANALYSIS_SOURCES + _ANALYSIS_HEADERS + [
+            "pch.cpp",
+            "main.cpp",
+        ],
     ),
-    deps = [":analysis"],
+    copts = NATIVE_COPTS,
     includes = ["../.."],
-    copts = ["/imsvc" + LLVM_DEVELOPMENT + "/include", "/MT"],
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = [NATIVE_OS],
+    deps = [":analysis"],
 )
 
 cc_binary(
     name = "format_native",
     srcs = ["main.cpp"],
-    deps = [":frontend"],
-    copts = ["/MT"],
-    linkopts = [
-        "/LIBPATH:" + LLVM_DEVELOPMENT + "/lib",
-        "ntdll.lib",
-        "version.lib",
-    ] + LLVM_LIBRARIES,
+    copts = NATIVE_COPTS,
     data = [
-        "//:_format_commands",
         "//source/bazel:rules/.clang-format",
         "@llvm_development//:files",
     ],
+    linkopts = NATIVE_LINKOPTS,
     tags = ["manual"],
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = [NATIVE_OS],
+    deps = [":frontend"],
 )
 
 filegroup(
     name = "sources",
-    srcs = glob(["**/*.cpp", "**/*.hpp"]) + ["BUILD", "pch.bzl"],
+    srcs = glob([
+        "**/*.cpp",
+        "**/*.hpp",
+    ]) + [
+        "BUILD",
+        "configuration.bzl",
+        "pch.bzl",
+    ],
 )

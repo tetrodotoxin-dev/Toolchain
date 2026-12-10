@@ -179,6 +179,7 @@ auto Policy::Headers::collect(const std::string& path, const Tokens& source, Rep
     Condition outer;
     Condition remaining;
   };
+
   std::vector<Branch> branches;
   Condition visible = Condition::Always;
   bool c_reported = false;
@@ -242,7 +243,8 @@ auto Policy::Headers::collect(const std::string& path, const Tokens& source, Rep
           name = tokens[first].text.substr(1, tokens[first].text.size() - 2);
         }
 
-        if (public_header && platform_include(name)) {
+        const bool platform = platform_include(name);
+        if (public_header && platform) {
           report.add_once(location, "public headers include target independent SDK contracts");
         }
 

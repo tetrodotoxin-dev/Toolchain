@@ -129,6 +129,7 @@ static auto anchors(
 
     std::vector<std::string> numbers;
     const char* words[] = {"zero", "one", "two", "three", "four"};
+
     for (unsigned index = 0; index < 5; ++index) {
       if (Comments::Pattern::has("\\b" + std::string(words[index]) + "\\b", comment)) {
         numbers.push_back(std::to_string(index));
@@ -193,6 +194,7 @@ static auto paragraph(
   for (const std::string_view word : {"cuda", "godot", "vulkan", "wayland", "win32"}) {
     if (path_part(source.path, word)) {
       domain = true;
+
       const bool present = Comments::Pattern::has("\\b" + std::string(word) + "\\b", comment);
       named = named || present;
     }
@@ -214,6 +216,7 @@ auto Comments::Context::classify(const Source& source, std::string_view code) ->
   auto verdict = Prose::classify(source.comment);
   verdict.path = source.path;
   verdict.line = source.line;
+
   const auto comment = Text::normalize(source.comment);
   const auto count = Text::words(comment).size();
   const auto technical = Text::technical(comment);
@@ -260,7 +263,22 @@ auto Comments::Context::classify(const Source& source, std::string_view code) ->
     verdict.add("declaration contract", -10);
   }
 
+  // Short operation contracts need no padding because the function declaration
+  // already identifies their parameters and result.
+  const bool operation = Pattern::has(
+      R"(^(?:Copies|Moves|Reads|Writes|Reports|Returns|Sets|Compares|Converts|)"
+      R"(Allocates|Releases|Formats|Parses|Decodes|Encodes|Constructs)\b)",
+      comment, false);
+  const bool operation_declaration = Pattern::has(
+      R"(^\s*(?:(?:static|inline|constexpr|consteval)\s+|(?:EXPORTED|IMPORTED)\([^)]*\)\s*)*)"
+      R"((?:auto|void\s*\*?|[A-Za-z_][A-Za-z_0-9:]*(?:\s*\*)?)\s+[A-Za-z_][A-Za-z_0-9]*\s*\()",
+      source.attached, false);
+  if (count >= 5 && count <= 12 && operation && operation_declaration) {
+    verdict.add("concise operation contract", -20);
+  }
+
   function(source, comment, verdict);
+
   const auto stem = Text::lower(std::filesystem::path(source.path).stem().string());
   const bool values = Pattern::has(R"(\belements?\b)", comment);
   const bool memory = path_part(source.path, "memory");
@@ -282,6 +300,7 @@ auto Comments::Context::classify(const Source& source, std::string_view code) ->
 
   if (!name.empty()) {
     Contracts::collect(source, name, comment, verdict);
+
     const auto inventory =
         Pattern::all(
             R"(`[^`]+`\s+(?:adds?|creates?|gets?|performs?|reads?|removes?|returns?|selects?|writes?)\b)",

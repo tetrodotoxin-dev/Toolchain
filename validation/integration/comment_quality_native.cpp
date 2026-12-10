@@ -35,8 +35,13 @@ auto main() -> S32 {
     const auto split = remaining.split('\n');
     const auto line = split.first;
     remaining = split.second;
+
     auto input = llvm::json::parse(line);
-    if (!input || input->getAsObject() == nullptr) {
+    if (!input) {
+      return 2;
+    }
+
+    if (input->getAsObject() == nullptr) {
       return 2;
     }
 
@@ -67,6 +72,7 @@ auto main() -> S32 {
       context.comment = comment->str();
       context.attached = attached->str();
       context.path = object->getString("path")->str();
+
       const auto code = object->getString("code");
       llvm::outs() << serialize(Comments::Context::classify(context, code ? code->str() : ""))
                    << '\n';

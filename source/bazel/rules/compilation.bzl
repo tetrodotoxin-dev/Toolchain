@@ -3,7 +3,7 @@
 """Export configured C and C++ commands without building their objects."""
 
 load("@host_tools//:settings.bzl", "PYTHON")
-load("@rules_cc//cc:action_names.bzl", "C_COMPILE_ACTION_NAME", "CPP_COMPILE_ACTION_NAME")
+load("@rules_cc//cc:action_names.bzl", "CPP_COMPILE_ACTION_NAME", "C_COMPILE_ACTION_NAME")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_ATTRS", "find_cpp_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
@@ -77,6 +77,13 @@ def _database(ctx):
         arguments = [ctx.file._writer.path, template.path, output.path],
         inputs = depset([ctx.file._writer, template], transitive = [headers]),
         outputs = [output],
+        # The database names this machine's persistent execroot. A sandbox
+        # directory disappears after export, and another cache root is stale.
+        execution_requirements = {
+            "no-sandbox": "1",
+            "no-remote": "1",
+            "no-cache": "1",
+        },
         mnemonic = "CompilationDatabase",
         progress_message = "Exporting compiler configuration for the native formatter",
     )

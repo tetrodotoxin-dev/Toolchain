@@ -79,8 +79,9 @@ static auto project_for_builtin(clang::BuiltinType::Kind kind) -> const char* {
 }
 
 static auto flexible_alias(llvm::StringRef name) -> bool {
-  if (name == "size_t" || name == "ptrdiff_t" || name == "intptr_t" || name == "uintptr_t" ||
-      name == "intmax_t" || name == "uintmax_t") {
+  const bool native_width = name == "size_t" || name == "ptrdiff_t" || name == "intptr_t" ||
+                            name == "uintptr_t" || name == "intmax_t" || name == "uintmax_t";
+  if (native_width) {
     return true;
   }
 

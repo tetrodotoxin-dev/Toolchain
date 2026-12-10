@@ -132,6 +132,9 @@ def extraction(helper, classifier):
 
     sources = [
         "// One comment.\n// Another line.\nauto use() -> void {}\n",
+        "// Copies bytes between ranges that do not overlap.\nstatic inline void* copy(void* destination, const void* source, unsigned count) { return destination; }\n",
+        "// Moves bytes between ranges that may overlap.\nstatic inline void* move(void* destination, const void* source, unsigned count) { return destination; }\n",
+        "// Reports whether two byte ranges have the same contents.\nstatic inline unsigned compare(const void* left, const void* right, unsigned count) { return 0; }\n",
         'const char* text = R"tag(// borrowed\n/* fake */ class Value {})tag";\n// The caller retains the source until transfer returns.\nauto use() -> void {}\n',
         "/* The buffer must remain available until transfer returns. */\nauto use() -> void {}\n",
         "#if 0\n// This helper provides robust state-handling.\nauto inactive() -> void {}\n#endif\n",

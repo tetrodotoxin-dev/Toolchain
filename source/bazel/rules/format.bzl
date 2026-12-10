@@ -28,7 +28,13 @@ def _format_impl(ctx):
     ctx.actions.expand_template(
         template = ctx.file._launcher,
         output = executable,
-        substitutions = {"__FORMATTER__": formatter, "__STYLE__": configuration.basename},
+        substitutions = {
+            "__FORMATTER__": formatter,
+            "__STYLE__": configuration.basename,
+            # The output prefix can differ during bootstrap or a user's build.
+            # The launcher knows its database without rediscovering that prefix.
+            "__COMMANDS__": ctx.file.commands.short_path.rsplit("/", 1)[0],
+        },
         is_executable = True,
     )
     files.extend([executable, configuration])
@@ -39,7 +45,7 @@ _format = rule(
     executable = True,
     attrs = {
         "binary": attr.label(executable = True, cfg = "exec"),
-        "commands": attr.label(mandatory = True),
+        "commands": attr.label(mandatory = True, allow_single_file = True),
         "installation": attr.label(),
         "_configuration": attr.label(default = Label("//source/bazel:rules/.clang-format"), allow_single_file = True),
         "_launcher": attr.label(default = Label("//source/bazel:rules/format.cmd.tpl" if HOST_SYSTEM == "windows" else "//source/bazel:rules/format.sh.tpl"), allow_single_file = True),

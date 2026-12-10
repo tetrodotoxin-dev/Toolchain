@@ -70,6 +70,7 @@ static auto callback_site(clang::ASTContext& context, const clang::LambdaExpr& e
       const bool implicit = function != nullptr && function->isImplicit();
       if (call != nullptr && !implicit) {
         site.inline_use = true;
+
         const auto* method = llvm::dyn_cast_or_null<clang::CXXMethodDecl>(function);
         const bool member_operator =
             llvm::isa<clang::CXXOperatorCallExpr>(call) && method != nullptr && !method->isStatic();
@@ -88,8 +89,9 @@ static auto callback_site(clang::ASTContext& context, const clang::LambdaExpr& e
     if (site.inline_use && assertion != nullptr) {
       const clang::DeclContext* owner = assertion->getDeclContext();
       if (owner->isTranslationUnit() || owner->isNamespace()) {
-        // Namespace assertions have no statement scope. Keep their extracted
-        // closure available during constant evaluation.
+
+        // Namespace assertions require constexpr callbacks because they have
+        // no statement scope for an ordinary local declaration.
         site.statement = assertion->getBeginLoc();
         site.constant = true;
         return site;
@@ -104,6 +106,7 @@ static auto callback_site(clang::ASTContext& context, const clang::LambdaExpr& e
                                                    llvm::isa<clang::DeclStmt>(statement));
       if (site.inline_use && direct) {
         site.statement = statement->getBeginLoc();
+
         const clang::Stmt* previous = nullptr;
         for (const clang::Stmt* sibling : scope->body()) {
           if (sibling == statement) {
@@ -157,6 +160,7 @@ auto Callbacks::collect(
   const auto inner_first = [&](const auto* left, const auto* right) -> bool {
     return sources.isBeforeInTranslationUnit(right->getBeginLoc(), left->getBeginLoc());
   };
+
   std::stable_sort(ordered.begin(), ordered.end(), inner_first);
 
   // Edits inside a moved lambda travel with its text. Processing inner lambdas
@@ -206,6 +210,7 @@ auto Callbacks::collect(
     const auto descending = [](const auto& left, const auto& right) -> bool {
       return left.getOffset() > right.getOffset();
     };
+
     std::stable_sort(nested.begin(), nested.end(), descending);
     for (const clang::tooling::Replacement& edit : nested) {
       body.replace(edit.getOffset() - start, edit.getLength(), edit.getReplacementText());

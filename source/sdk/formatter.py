@@ -49,7 +49,9 @@ def extension(files, license):
     return output.getvalue()
 
 
-def package(output, checksums, binary, style, license, llvm_license, pcre2, *editor):
+def package(
+    output, checksums, binary, style, license, llvm_license, pcre2, development, *editor
+):
     files = {
         "bin/" + Path(binary).name: Path(binary),
         "share/format.clang-format": Path(style),
@@ -58,6 +60,9 @@ def package(output, checksums, binary, style, license, llvm_license, pcre2, *edi
         "licenses/PCRE2.txt": Path(pcre2) / "LICENCE.md",
         "licenses/SLJIT.txt": Path(pcre2) / "SLJIT-LICENSE",
     }
+    if Path(binary).suffix != ".exe":
+        for name in ("Zlib.txt", "Zstd.txt"):
+            files["licenses/" + name] = Path(development) / "licenses" / name
     with zipfile.ZipFile(output, "w") as archive:
         for name, source in sorted(files.items()):
             write(archive, name, source.read_bytes())

@@ -22,7 +22,7 @@ import formatter
 
 def verify_setup(root):
     main = runpy.run_path(
-        str(Path(".bin/bin/setup.py").resolve()), run_name="setup_fixture"
+        str(Path(".bin/bin/setup.py").absolute()), run_name="setup_fixture"
     )["main"]
     workspace = root / "workspace"
     workspace.mkdir()
@@ -157,7 +157,9 @@ def verify(executable, archive, node):
         ):
             acquire.install(description, ["formatter"])
         assert marker.stat().st_mtime_ns == timestamp
-        installed = destination / "bin/format_native.exe"
+        installed = destination / (
+            "bin/format_native.exe" if os.name == "nt" else "bin/format_native"
+        )
         result = subprocess.run([str(installed), "--help"], capture_output=True)
         assert result.returncode == 0 and b"--stdin" in result.stdout, result
         result = subprocess.run(

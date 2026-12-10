@@ -26,6 +26,7 @@ load(
     "COV",
     "CPP",
     "CXX",
+    "DEVELOPMENT_INCLUDES",
     "ELF_LINKER",
     "HOST_SYSTEM",
     "LINKER",
@@ -101,7 +102,9 @@ def _create_config(
             [ACTION_NAMES.cpp_compile],
             ["-std=c++26", "-fvisibility-inlines-hidden"],
         ),
-        _flags("c_language", [ACTION_NAMES.c_compile], ["-xc", "-std=c23"]),
+        # clang++ also executes C actions. Explicit driver mode keeps Clang's
+        # compilation database interpolation from treating those inputs as C++.
+        _flags("c_language", [ACTION_NAMES.c_compile], (["--driver-mode=gcc"] if linux else []) + ["-xc", "-std=c23"]),
     ]
 
     if not linux:
@@ -125,7 +128,7 @@ def _create_config(
         ctx = ctx,
         features = common + features,
         tool_paths = [tool_path(name = name, path = path) for name, path in tools.items()],
-        cxx_builtin_include_directories = includes,
+        cxx_builtin_include_directories = includes + DEVELOPMENT_INCLUDES,
         toolchain_identifier = identifier,
         host_system_name = HOST_SYSTEM,
         target_system_name = "linux" if linux else "wasm32",
@@ -439,7 +442,7 @@ def _windows_config():
         compiler = "clang-cl",
         conly_flags = ["/clang:-std=c23"],
         cpu = "x64_windows",
-        cxx_builtin_include_directories = [RESOURCE_INCLUDE, sdk + "/include"],
+        cxx_builtin_include_directories = [RESOURCE_INCLUDE, sdk + "/include"] + DEVELOPMENT_INCLUDES,
         cxx_flags = ["/std:c++latest"],
         dbg_mode_debug_flag = "/DEBUG:FULL",
         fastbuild_mode_debug_flag = "/DEBUG:FULL",

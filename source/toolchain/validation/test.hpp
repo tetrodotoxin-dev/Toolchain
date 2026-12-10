@@ -94,16 +94,13 @@ class Test {
   static auto expected(const T& value, bool actual) -> void {
     fputs(actual ? "    ACTUAL = " : "  EXPECTED = ", stdout);
     if constexpr (__is_enum(T)) {
-      // Convert to the enum's declared integer type before promotion so its
-      // signedness and range survive. The compiler query keeps this header
-      // self contained.
-      using Integer = __underlying_type(T);
-      const auto integer = Integer(value);
-      if constexpr (__is_signed(Integer)) {
-        const S64 promoted = integer;
+      // The declared signedness selects the correct 64 bit printer, preserving
+      // negative values and the full unsigned range during promotion.
+      if constexpr (__is_signed(__underlying_type(T))) {
+        const S64 promoted = S64(value);
         print_integer(promoted);
       } else {
-        const U64 promoted = integer;
+        const U64 promoted = U64(value);
         print_integer(promoted);
       }
     } else if constexpr (__is_same(T, bool)) {

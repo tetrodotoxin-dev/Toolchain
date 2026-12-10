@@ -24,8 +24,7 @@ struct Bytes {
 
   template <CppSize Size>
     requires(__is_same(Element, char))
-  constexpr Bytes(const Element (&text)[Size])
-      : data(text), size(Size - (text[Size - 1] == 0)) {}
+  constexpr Bytes(const Element (&text)[Size]) : data(text), size(Size - (text[Size - 1] == 0)) {}
 };
 
 // The caller supplies a readable extent. Scanning stops at its first zero or
@@ -55,11 +54,14 @@ constexpr auto bytes(Bytes<Element> value) -> Bytes<Element> {
 template <typename T>
   requires requires(const T& value, CppSize size) {
     Bytes{value.get_data(), size};
+
     size = value.get_size();
   }
-inline auto bytes(const T& value)
-    -> decltype(Bytes{value.get_data(), CppSize{}}) {
-  const CppSize size = value.get_size();
+inline auto bytes(const T& value) -> decltype(Bytes{value.get_data(), CppSize{}}) {
+
+  // A readable contiguous range fits the host address space, even when its
+  // public count type also supports sizes beyond a 32 bit target's memory.
+  const CppSize size = CppSize(value.get_size());
   return Bytes{value.get_data(), size};
 }
 

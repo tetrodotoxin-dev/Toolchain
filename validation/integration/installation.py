@@ -12,6 +12,7 @@ import shutil
 import tempfile
 import threading
 import time
+import urllib.error
 from unittest.mock import patch
 import zipfile
 
@@ -177,6 +178,36 @@ def identities():
     )
 
 
+def mirrors():
+    package = dict(path="pool/example.deb", sha256="a" * 64)
+    missing = urllib.error.HTTPError("mirror", 404, "not available", {}, None)
+    with patch(
+        "acquire.download", side_effect=[missing, Path("verified.deb")]
+    ) as download:
+        result = acquire.ubuntu_package(Path("cache"), "pinned", package)
+    assert result == Path("verified.deb")
+    assert (
+        download.call_args_list[0].args[1]
+        == "https://archive.ubuntu.com/ubuntu/pool/example.deb"
+    )
+    assert (
+        download.call_args_list[1].args[1]
+        == "https://snapshot.ubuntu.com/ubuntu/pinned/pool/example.deb"
+    )
+    assert all(call.args[2] == package["sha256"] for call in download.call_args_list)
+    with patch(
+        "acquire.download", side_effect=ValueError("checksum mismatch")
+    ) as download:
+        try:
+            acquire.ubuntu_package(Path("cache"), "pinned", package)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("A mismatched archive was accepted")
+    assert download.call_count == 1
+
+
 if __name__ == "__main__":
     verify()
     identities()
+    mirrors()

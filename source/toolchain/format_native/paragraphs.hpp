@@ -13,12 +13,12 @@
 
 namespace Toolchain::FormatNative {
 
-// Paragraphs groups declarations, statements and a final block within each
-// scope. Comments and completed braced constructs start a new paragraph.
+// Paragraphs separates declarations, statements and control flow with blank lines.
+// Comments start a new paragraph. A completed block must separate later code
+// unless the next token closes its enclosing scope.
 class Paragraphs : public clang::ast_matchers::MatchFinder::MatchCallback {
  public:
-  auto run(const clang::ast_matchers::MatchFinder::MatchResult& match)
-      -> void override;
+  auto run(const clang::ast_matchers::MatchFinder::MatchResult& match) -> void override;
 
   auto collect(
       const std::string& path,

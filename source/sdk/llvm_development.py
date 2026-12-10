@@ -15,6 +15,8 @@ def selected(parts, system):
         return parts[1] in ("clang", "clang-tidy", "clang-c", "llvm", "llvm-c")
     if parts[0] != "lib" or len(parts) != 2:
         return False
+    if system == "linux":
+        return parts[1].startswith(("libLLVM", "libclang")) and parts[1].endswith(".a")
     return parts[1].endswith(".lib" if system == "windows" else ".a")
 
 
@@ -43,7 +45,7 @@ def extract(archive, destination, asset, system):
 def required(system):
     suffix = ".lib" if system == "windows" else ".a"
     prefix = "" if system == "windows" else "lib"
-    return [
+    files = [
         Path("libraries.txt"),
         Path("include/clang/Tooling/Tooling.h"),
         Path("include/clang/Tooling/Transformer/RewriteRule.h"),
@@ -53,3 +55,7 @@ def required(system):
         Path("lib") / (prefix + "clangTransformer" + suffix),
         Path("lib") / (prefix + "clangFormat" + suffix),
     ]
+    if system == "linux":
+        files.extend(Path("lib") / name for name in ("libz.a", "libzstd.a"))
+        files.extend(Path("licenses") / name for name in ("Zlib.txt", "Zstd.txt"))
+    return files

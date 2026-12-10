@@ -1763,6 +1763,28 @@ def source_signals(context):
             )
         )
 
+    operation_contract = (
+        5 <= len(WORD.findall(comment)) <= 12
+        and re.search(
+            r"^(?:Copies|Moves|Reads|Writes|Reports|Returns|Sets|Compares|Converts|"
+            r"Allocates|Releases|Formats|Parses|Decodes|Encodes|Constructs)\b",
+            comment,
+        )
+        and re.search(
+            r"^\s*(?:(?:static|inline|constexpr|consteval)\s+|(?:EXPORTED|IMPORTED)\([^)]*\)\s*)*"
+            r"(?:auto|void\s*\*?|[A-Za-z_][A-Za-z_0-9:]*(?:\s*\*)?)\s+[A-Za-z_][A-Za-z_0-9]*\s*\(",
+            context.attached,
+        )
+    )
+    if operation_contract:
+        signals.append(
+            Signal(
+                "concise operation contract",
+                -20,
+                "A short operation description accompanies its function declaration.",
+            )
+        )
+
     signals.extend(_function_reference_signals(context, comment))
 
     container_name = path.stem.lower()

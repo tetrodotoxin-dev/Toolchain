@@ -12,6 +12,7 @@ import shutil
 import sys
 import tarfile
 import tempfile
+import urllib.error
 import urllib.request
 import zipfile
 
@@ -136,6 +137,9 @@ def extract(archive, root, prefix="", pending=None):
                     destination.parent.mkdir(parents=True, exist_ok=True)
                     with source.open(member) as data, destination.open("wb") as output:
                         shutil.copyfileobj(data, output)
+                    mode = (member.external_attr >> 16) & 0o777
+                    if os.name != "nt" and member.create_system == 3 and mode:
+                        destination.chmod(mode)
     else:
         with tarfile.open(archive, "r:*") as source:
             for member in source:
@@ -220,6 +224,20 @@ def debian(archive, root, links):
     raise ValueError("Debian package has no data archive")
 
 
+def ubuntu_package(root, snapshot, package):
+    """Use the archive mirror while available, then the pinned historical copy."""
+    for base in (
+        "https://archive.ubuntu.com/ubuntu/",
+        "https://snapshot.ubuntu.com/ubuntu/" + snapshot + "/",
+    ):
+        try:
+            return download(root, base + package["path"], package["sha256"])
+        except urllib.error.URLError:
+            if "snapshot.ubuntu.com" in base:
+                raise
+            print("Ubuntu mirror unavailable, trying the pinned snapshot.", flush=True)
+
+
 def populate(name, record, root, destination, system):
     pin = record.get("archive", {})
     if name == "formatter":
@@ -257,6 +275,30 @@ def populate(name, record, root, destination, system):
         llvm_development.extract(
             download(root, url, pin["sha256"]), destination, asset, system
         )
+        if system == "linux":
+            with tempfile.TemporaryDirectory(
+                prefix="compression-", dir=destination
+            ) as temporary:
+                dependencies = Path(temporary)
+                links = []
+                for package in pin["packages"].values():
+                    archive = ubuntu_package(root, pin["snapshot"], package)
+                    debian(archive, dependencies, links)
+                finish_links(dependencies, links)
+                licenses = destination / "licenses"
+                licenses.mkdir()
+                for library, package, notice in (
+                    ("libz.a", "zlib1g", "Zlib.txt"),
+                    ("libzstd.a", "libzstd1", "Zstd.txt"),
+                ):
+                    shutil.copyfile(
+                        dependencies / "usr/lib/x86_64-linux-gnu" / library,
+                        destination / "lib" / library,
+                    )
+                    shutil.copyfile(
+                        dependencies / "usr/share/doc" / package / "copyright",
+                        licenses / notice,
+                    )
     elif name == "pcre2":
         asset = "pcre2-" + record["version"]
         url = (
@@ -287,13 +329,8 @@ def populate(name, record, root, destination, system):
     elif name == "linux":
         links = []
         for package in record["packages"].values():
-            url = (
-                "https://snapshot.ubuntu.com/ubuntu/"
-                + record["snapshot"]
-                + "/"
-                + package["path"]
-            )
-            debian(download(root, url, package["sha256"]), destination, links)
+            archive = ubuntu_package(root, record["snapshot"], package)
+            debian(archive, destination, links)
         finish_links(destination, links)
         normalize.linux(destination)
     elif name == "web":
@@ -401,6 +438,8 @@ def validate(name, record, destination, system):
         ],
         "node": ["node.exe" if system == "windows" else "bin/node"],
     }[name]
+    if name == "formatter" and system == "linux":
+        required += ["licenses/Zlib.txt", "licenses/Zstd.txt"]
     for relative in required:
         if not (destination / relative).is_file():
             raise ValueError(name + " installation is missing " + relative)

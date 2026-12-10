@@ -10,19 +10,19 @@ import sys
 import tempfile
 
 
-def run(formatter, root, relative, text, *options, expected=0):
+def run(formatter, root, relative, text, *options, expected=0, compiler=()):
     path = root / relative
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
     result = subprocess.run(
-        [str(formatter), "--no_comment_checks", *options, str(path), "--", "-std=c++23", "-xc++", "-I" + str(root / "source")],
+        [str(formatter), "--no_comment_checks", *options, str(path), "--", "-std=c++23", "-xc++", "-I" + str(root / "source"), *compiler],
         capture_output=True, text=True, encoding="utf-8",
     )
     assert result.returncode == expected, result.stdout + result.stderr
     return result.stdout + result.stderr
 
 
-def main(formatter, database):
+def main(formatter, database, resource):
     records = json.loads(database.read_text(encoding="utf-8"))
     assert len(records) == 2, records
     for record in records:
@@ -33,6 +33,7 @@ def main(formatter, database):
             capture_output=True, text=True, encoding="utf-8",
         )
         assert "source analysis failed" not in result.stderr, result.stdout + result.stderr
+        assert "error:" not in result.stderr, result.stdout + result.stderr
         assert result.returncode in (0, 1), result.stdout + result.stderr
         assert not path.with_name(path.name + ".format.o").exists()
 
@@ -86,7 +87,8 @@ def main(formatter, database):
             '#include "declarations.h"\n#include "sample/core/point.hpp"\n', expected=1)
         assert "implementation begins with its matching header" in result, result
         result = run(formatter, root, header,
-            '#pragma once\n#include <stddef.h>\nnamespace Sample::Core { struct Point {}; }\n')
+            '#pragma once\n#include <stddef.h>\nnamespace Sample::Core { struct Point {}; }\n',
+            compiler=["-isystem", str(resource)])
         assert "public header" not in result and "system includes" not in result, result
         result = run(formatter, root, header,
             '#pragma once\n#include <vector>\nnamespace Sample::Core { struct Point {}; }\n', expected=1)
@@ -105,6 +107,15 @@ def main(formatter, database):
         assert "source analysis failed" not in result.stderr, result.stdout + result.stderr
         assert "An implementation PCH leaked" not in result.stderr, result.stdout + result.stderr
         assert result.returncode in (0, 1), result.stdout + result.stderr
+
+        result = subprocess.run([
+            str(formatter), "--no_comment_checks", "--dry-run", str(point), "--",
+            "-std=c++23", "-xc++", "-include-pch", str(root / "missing.pch"),
+            "-include", str(prefix), "-include", str(needed),
+        ], capture_output=True, text=True)
+        assert result.returncode in (0, 1), result.stdout + result.stderr
+        assert "An implementation PCH leaked" not in result.stderr, result.stdout + result.stderr
+        assert "source analysis failed" not in result.stderr, result.stdout + result.stderr
 
         # CPP analysis must retain both forced includes while ignoring the
         # build compiler's PCH. A missing PCH makes accidental loading fail.
@@ -132,6 +143,16 @@ def main(formatter, database):
                 assert "error:" not in result.stderr, result.stdout + result.stderr
                 assert not missing_pch.exists()
 
+        result = subprocess.run([
+            str(formatter), "--no_comment_checks", "--dry-run", str(implementation),
+            "--", "-std=c++23", "-xc++", "-include-pch", str(missing_pch),
+            "-include", str(prefix), "-include", str(needed),
+        ], capture_output=True, text=True)
+        assert result.returncode in (0, 1), result.stdout + result.stderr
+        assert "source analysis failed" not in result.stderr, result.stdout + result.stderr
+        assert "error:" not in result.stderr, result.stdout + result.stderr
+        assert not missing_pch.exists()
+
         # A discovered database applies only to this workspace's source tree.
         # Standalone snippets retain the explicit compiler arguments they supply.
         directory = root / ".bin/bin/_format_commands"
@@ -147,4 +168,4 @@ def main(formatter, database):
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve())
+    main(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve())

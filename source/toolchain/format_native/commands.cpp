@@ -59,6 +59,19 @@ static auto source_arguments(std::vector<std::string>& arguments, bool header, s
   std::vector<std::string> retained;
   for (std::size_t index = 0; index < arguments.size(); ++index) {
     const auto& argument = arguments[index];
+    if (argument == "-include-pch") {
+      const bool source_prefix = index + 3 < arguments.size() && arguments[index + 2] == "-include";
+      if (!source_prefix) {
+        error = "Header timing requires source includes instead of precompiled headers or modules";
+        return false;
+      }
+
+      // Paired source includes replace the build compiler's PCH during CPP
+      // analysis. Header analysis excludes that implementation prefix entirely.
+      index += header ? 3 : 1;
+      continue;
+    }
+
     if (argument.starts_with("/Yu") || argument.starts_with("/Yc") || argument.starts_with("/Fp")) {
 
       // The build compiler and embedded parser can have incompatible PCHs.

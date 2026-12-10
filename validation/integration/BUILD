@@ -1,11 +1,11 @@
-load("@host_tools//:settings.bzl", "CXX", "NODE", "OBJDUMP")
-load("@llvm_development//:settings.bzl", "LLVM_DEVELOPMENT", "LLVM_LIBRARIES")
+load("@host_tools//:settings.bzl", "CXX", "NODE", "OBJDUMP", "RESOURCE_INCLUDE")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("//source/bazel:package.bzl", "package_release")
+load("//source/bazel:rules/compilation.bzl", "compilation_database")
+load("//source/toolchain/format_native:configuration.bzl", "NATIVE_COPTS", "NATIVE_LINKOPTS", "NATIVE_OS")
 load(":components.bzl", "component_headers")
 load(":runner.bzl", "check", "runner")
 load(":validation_data.bzl", "validation_data")
-load("//source/bazel:rules/compilation.bzl", "compilation_database")
 
 package(default_visibility = ["//:__pkg__"])
 
@@ -13,22 +13,28 @@ cc_binary(
     name = "comment_quality_native",
     testonly = True,
     srcs = ["comment_quality_native.cpp"],
-    deps = ["//source/toolchain/format_native:comments", "//source:headers"],
-    copts = ["/imsvc" + LLVM_DEVELOPMENT + "/include", "/MT"],
-    linkopts = ["/LIBPATH:" + LLVM_DEVELOPMENT + "/lib", "ntdll.lib", "version.lib"] + LLVM_LIBRARIES,
+    copts = NATIVE_COPTS,
+    linkopts = NATIVE_LINKOPTS,
     tags = ["manual"],
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = [NATIVE_OS],
+    deps = [
+        "//source:headers",
+        "//source/toolchain/format_native:comments",
+    ],
 )
 
 cc_binary(
     name = "comment_patterns_native",
     testonly = True,
     srcs = ["comment_patterns_native.cpp"],
-    deps = ["//source/toolchain/format_native:comments", "//source:headers"],
-    copts = ["/MT"],
-    linkopts = ["/LIBPATH:" + LLVM_DEVELOPMENT + "/lib", "ntdll.lib", "version.lib"] + LLVM_LIBRARIES,
+    copts = NATIVE_COPTS,
+    linkopts = NATIVE_LINKOPTS,
     tags = ["manual"],
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = [NATIVE_OS],
+    deps = [
+        "//source:headers",
+        "//source/toolchain/format_native:comments",
+    ],
 )
 
 filegroup(
@@ -70,6 +76,7 @@ LLVM = check(
         "//source:sdk/installation.py",
         "//source:sdk/linux.json",
         "//source:sdk/llvm.py",
+        "//source:sdk/llvm_development.py",
         "//source:sdk/normalize.py",
         "//source:sdk/tools.json",
         "//source:sdk/windows.json",
@@ -160,45 +167,68 @@ check(
     name = "format_native",
     srcs = ["format_native.py"],
     args = [".bin/bin/$(rootpath //:format_native)"],
-    data = ["//:format_native", "//source/bazel:rules/.clang-format"],
+    data = [
+        "//:format_native",
+        "//source/bazel:rules/.clang-format",
+    ],
     tags = ["manual"],
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = [NATIVE_OS],
 )
 
 check(
     name = "format_frontend",
     srcs = ["format_frontend.py"],
-    args = [".bin/bin/$(rootpath //:format_native)", ".bin/bin/$(rootpath //:_formatter_distribution)", NODE],
-    data = ["//:format_native", "//:_formatter_distribution", "//:setup", "format_editor.js", "//source/vscode:sources"],
+    args = [
+        ".bin/bin/$(rootpath //:format_native)",
+        ".bin/bin/$(rootpath //:_formatter_distribution)",
+        NODE,
+    ],
+    data = [
+        "format_editor.js",
+        "//:_formatter_distribution",
+        "//:format_native",
+        "//:setup",
+        "//source/vscode:sources",
+    ],
     tags = ["manual"],
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = [NATIVE_OS],
 )
 
 check(
     name = "format_native_configuration",
     srcs = ["format_native_configuration.py"],
     args = [".bin/bin/$(rootpath //:format_native)"],
-    data = ["//:format_native", "//source/bazel:rules/.clang-format"],
+    data = [
+        "//:format_native",
+        "//source/bazel:rules/.clang-format",
+    ],
     tags = ["manual"],
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = [NATIVE_OS],
 )
 
 check(
     name = "format_native_cli",
     srcs = ["format_native_cli.py"],
     args = [".bin/bin/$(rootpath //:format_native)"],
-    data = ["//:format_native", "//source/bazel:rules/.clang-format"],
+    data = [
+        "//:format_native",
+        "//source/bazel:rules/.clang-format",
+    ],
     tags = ["manual"],
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = [NATIVE_OS],
 )
 
 check(
     name = "format_native_guards",
     srcs = ["format_native_guards.py"],
     args = [".bin/bin/$(rootpath //:format_native)"],
-    data = ["//:format_native", "//:_format_commands", "//source/bazel:rules/.clang-format"],
+    data = [
+        "//:_format_commands",
+        "//:format_native",
+        "//source/bazel:rules/.clang-format",
+    ],
     tags = ["manual"],
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = [NATIVE_OS],
 )
 
 check(
@@ -209,9 +239,10 @@ check(
         "//:format_native",
         "//source/bazel:rules/.clang-format",
         "//source/bazel:rules/source_policy.py",
+        "//validation/data:format_native/data.h.txt",
     ],
     tags = ["manual"],
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = [NATIVE_OS],
 )
 
 check(
@@ -222,9 +253,13 @@ check(
         ".bin/bin/$(rootpath :comment_quality_native)",
         ".bin/bin/$(rootpath :comment_patterns_native)",
     ],
-    data = ["//:format_native", ":comment_quality_native", ":comment_patterns_native"],
+    data = [
+        ":comment_patterns_native",
+        ":comment_quality_native",
+        "//:format_native",
+    ],
     tags = ["manual"],
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = [NATIVE_OS],
 )
 
 compilation_database(
@@ -239,10 +274,14 @@ check(
     args = [
         ".bin/bin/$(rootpath //:format_native)",
         ".bin/bin/$(rootpath :format_commands_fixture)",
+        RESOURCE_INCLUDE,
     ],
-    data = ["//:format_native", ":format_commands_fixture"],
+    data = [
+        ":format_commands_fixture",
+        "//:format_native",
+    ],
     tags = ["manual"],
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = [NATIVE_OS],
 )
 
 # These native leaves prove the component graph and both library linkages in the

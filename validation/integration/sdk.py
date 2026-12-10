@@ -928,6 +928,8 @@ def initialize_consumer(bootstrap, workspace, configuration):
     """Install the shared settings and establish the clean source-release commit."""
     subprocess.run(bootstrap + ["run", "//:setup"], cwd=workspace, check=True)
     assert (workspace / ".bazelrc").read_bytes() == configuration
+    subprocess.run(bootstrap + ["run", "//:format"], cwd=workspace, check=True)
+    subprocess.run(bootstrap + ["run", "//:format", "--", "--check"], cwd=workspace, check=True)
     for arguments in [
         ["init", "--quiet"],
         ["add", "."],

@@ -244,6 +244,37 @@ def boundaries(formatter, root):
         assert "exceeding the 1 ms budget" in result.stderr, result.stderr
 
 
+def foundations(formatter, root):
+    project = root / "foundation"
+    header = project / "source/perimortem/core/data.h"
+    header.parent.mkdir(parents=True)
+    (project / "TETRO.project").write_text('{"name":"perimortem"}', encoding="utf-8")
+    include = project / "toolchain/toolchain.h"
+    include.parent.mkdir()
+    include.write_text(
+        "typedef __UINT8_TYPE__ U8; typedef __UINT64_TYPE__ Count; typedef __SIZE_TYPE__ CppSize;\n",
+        encoding="utf-8",
+    )
+    source = Path("validation/data/format_native/data.h.txt").read_text(encoding="utf-8")
+    changed = source.replace("Count count", "Count   count").replace(
+        "// Moves bytes", "// Moves byte ranges"
+    )
+    for language, standard in (("c", "c23"), ("c++", "c++23")):
+        header.write_text(changed, encoding="utf-8")
+        command = [str(formatter), "--no_comment_checks", str(header), "--",
+                   "-x" + language, "-std=" + standard, "-I" + str(project)]
+        result = subprocess.run(command, capture_output=True, text=True)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "->" not in header.read_text(encoding="utf-8")
+        for original, replacement in (("__builtin_memcpy", "__builtin_memmove"),
+                                      ("perimortem_data_copy", "unreviewed_copy"),
+                                      ("== 0", "== 1")):
+            header.write_text(source.replace(original, replacement), encoding="utf-8")
+            result = subprocess.run(command, capture_output=True, text=True)
+            assert result.returncode == 1, result.stdout + result.stderr
+            assert "foundational header code differs" in result.stderr, result.stderr
+
+
 def headers(formatter, root):
     declarations = "namespace Sample::Core { class Point {}; }\n"
     accepted = [
@@ -353,6 +384,7 @@ if __name__ == "__main__":
         safety(formatter, root)
         boundaries(formatter, root)
         headers(formatter, root)
+        foundations(formatter, root)
         scale(formatter, root)
     print(
         "Inactive source guards, fusion headers and public header policies passed; repeated output is stable."
