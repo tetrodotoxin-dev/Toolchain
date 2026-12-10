@@ -4,12 +4,76 @@
 #include "toolchain/format_native/layout.hpp"
 
 #include "clang/Format/Format.h"
+#include "clang/Lex/Lexer.h"
 #include "clang/Tooling/Core/Replacement.h"
 #include "llvm/Support/Error.h"
 
+#include <cstddef>
 #include <utility>
+#include <vector>
 
 using namespace Toolchain::FormatNative;
+
+static auto join_opening_comments(std::string source, const clang::format::FormatStyle& style)
+    -> std::string {
+  std::vector<std::pair<unsigned, unsigned>> gaps;
+  {
+    const auto language = clang::format::getFormattingLangOpts(style);
+    const auto origin = clang::SourceLocation::getFromRawEncoding(1);
+    clang::Lexer lexer(
+        origin, language, source.data(), source.data(), source.data() + source.size());
+    lexer.SetCommentRetentionState(true);
+
+    bool directive = false;
+    bool after_opening = false;
+    unsigned previous_end = 0;
+    while (true) {
+      clang::Token token;
+      lexer.LexFromRawLexer(token);
+      if (token.is(clang::tok::eof)) {
+        break;
+      }
+
+      if (token.isAtStartOfLine()) {
+        directive = token.is(clang::tok::hash);
+      }
+
+      if (directive) {
+        after_opening = false;
+        continue;
+      }
+
+      const unsigned offset = token.getLocation().getRawEncoding() - origin.getRawEncoding();
+      const bool comment = token.is(clang::tok::comment);
+      if (after_opening && comment) {
+        const auto first = source.find('\n', previous_end);
+        const auto last = source.rfind('\n', offset);
+        if (first < last && last < offset) {
+          gaps.emplace_back(previous_end, unsigned(last) - previous_end);
+        }
+      }
+
+      previous_end = offset + token.getLength();
+      after_opening = token.is(clang::tok::l_brace);
+    }
+  }
+
+  if (gaps.empty()) {
+    return source;
+  }
+
+  std::string joined;
+  joined.reserve(source.size());
+
+  std::size_t first = 0;
+  for (const auto& [offset, length] : gaps) {
+    joined.append(source, first, offset - first);
+    first = offset + length;
+  }
+
+  joined.append(source, first);
+  return joined;
+}
 
 struct Layout::Style {
   clang::format::FormatStyle value;
@@ -58,6 +122,8 @@ auto Layout::format(
     return false;
   }
 
-  formatted = std::move(*output);
+  // LibFormat can add braces around an unbraced branch. Normalize its leading
+  // comment afterward so the first formatting pass is already stable.
+  formatted = join_opening_comments(std::move(*output), style->value);
   return true;
 }

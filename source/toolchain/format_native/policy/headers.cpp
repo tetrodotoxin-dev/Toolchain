@@ -3,6 +3,8 @@
 
 #include "toolchain/format_native/policy/headers.hpp"
 
+#include "toolchain/format_native/ownership.hpp"
+
 #include <charconv>
 
 using namespace Toolchain::FormatNative;
@@ -174,6 +176,12 @@ auto Policy::Headers::collect(const std::string& path, const Tokens& source, Rep
     -> void {
   const bool public_header = path.ends_with(".hpp") && !private_header(source);
   const bool c_header = path.ends_with(".h");
+  bool compiler_prelude = false;
+  if (path.ends_with("toolchain.hpp")) {
+    const Ownership owner(path);
+    compiler_prelude = owner.matches("toolchain", "source/toolchain/toolchain.hpp");
+  }
+
   const auto& tokens = source.values;
   struct Branch {
     Condition outer;
@@ -219,7 +227,8 @@ auto Policy::Headers::collect(const std::string& path, const Tokens& source, Rep
           branch.remaining = conjunction(branch.remaining, invert(condition));
         }
 
-        for (std::size_t current = first; public_header && current < last; ++current) {
+        for (std::size_t current = first; public_header && !compiler_prelude && current < last;
+             ++current) {
           if (platform(tokens[current].text)) {
             report.add_once(location, "public headers express one target independent contract");
             break;

@@ -191,6 +191,54 @@ def main(formatter):
         assert expected_body in expanded, expanded
         run(formatter, paragraphs, "--check")
 
+        opening = root / "opening_comments.cpp"
+        opening.write_text(
+            "void action();\n"
+            "#define WRAP() do { \\\n /* Macro comment. */ \\\n action(); \\\n } while (false)\n"
+            "namespace Example {\n\n// Namespace context.\nstruct Holder {\n\n"
+            "// Member context.\nint value;\n};\n}\n"
+            'const char* literal = R"tag({\n\n// Literal content.\n})tag";\n'
+            "auto use(bool ready) -> void {\n\n// Body context.\n"
+            "if (ready) {\n// First branch.\naction();\n} else {\n\n"
+            "/* Second branch. */\naction();\n}\n"
+            "for (int index = 0; index < 1; ++index) {\n\n// Loop context.\naction();\n}\n"
+            "const auto callback = [] {\n\n// Lambda context.\naction();\n};\n"
+            "callback();\n// Later context.\naction();\n"
+            "if (ready)\n// Added braces.\naction();\nWRAP();\n}\n",
+            encoding="utf-8",
+        )
+        run(formatter, opening)
+        expanded = opening.read_text(encoding="utf-8")
+        for expected in (
+            "namespace Example {\n// Namespace context.",
+            "struct Holder {\n  // Member context.",
+            "auto use(bool ready) -> void {\n  // Body context.",
+            "if (ready) {\n    // First branch.",
+            "} else {\n    /* Second branch. */",
+            "++index) {\n    // Loop context.",
+            "callback = [] {\n    // Lambda context.",
+            "callback();\n\n  // Later context.",
+            "if (ready) {\n    // Added braces.",
+            'R"tag({\n\n// Literal content.\n})tag"',
+            "/* Macro comment. */",
+        ):
+            assert expected in expanded, expanded
+        run(formatter, opening, "--check")
+        assert opening.read_text(encoding="utf-8") == expanded
+
+        scale = root / "opening_scale.cpp"
+        scale.write_text(
+            "void action();\nauto many() -> void {\n"
+            + "if (true) {\n\n// Entry context.\naction();\n}\n" * 256
+            + "}\n",
+            encoding="utf-8",
+        )
+        run(formatter, scale)
+        expanded = scale.read_text(encoding="utf-8")
+        assert expanded.count("if (true) {\n    // Entry context.") == 256
+        run(formatter, scale, "--check")
+        assert scale.read_text(encoding="utf-8") == expanded
+
         constructor = root / "constructor.cpp"
         constructor.write_text(
             "struct Value { struct { int count; } data; "

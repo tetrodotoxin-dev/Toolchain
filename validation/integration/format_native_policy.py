@@ -350,6 +350,37 @@ def headers(formatter, root):
     )
 
 
+def prelude(formatter, root):
+    project = root / "prelude"
+    project.mkdir()
+    descriptor = project / "TETRO.project"
+    descriptor.write_text('{"name":"toolchain"}', encoding="utf-8")
+    source = (
+        "#pragma once\n#ifdef TOOLCHAIN_WASM\n#define PLACEMENT_AVAILABLE 1\n#endif\n"
+    )
+    inspect(formatter, project, "source/toolchain/toolchain.hpp", source)
+    inspect(
+        formatter,
+        project,
+        "source/toolchain/toolchain.hpp",
+        source + "#if 0\n#include <windows.h>\n#endif\n",
+        "target independent SDK contracts",
+    )
+    for relative in (
+        "source/toolchain/memory/lifetime.hpp",
+        "source/toolchain/other/toolchain.hpp",
+    ):
+        inspect(formatter, project, relative, source, "one target independent contract")
+    descriptor.write_text('{"name":"other"}', encoding="utf-8")
+    inspect(
+        formatter,
+        project,
+        "source/toolchain/toolchain.hpp",
+        source,
+        "one target independent contract",
+    )
+
+
 def scale(formatter, root):
     folder = root / "source/sample/scale"
     folder.mkdir(parents=True)
@@ -383,6 +414,7 @@ if __name__ == "__main__":
         boundaries(formatter, root)
         headers(formatter, root)
         foundations(formatter, root)
+        prelude(formatter, root)
         scale(formatter, root)
     print(
         "Inactive source guards, fusion headers and public header policies passed; repeated output is stable."

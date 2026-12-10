@@ -52,6 +52,7 @@ static auto lexical_breaks(
   bool braced = false;
   bool complete = false;
   bool comment_group = false;
+  bool after_opening = false;
   unsigned previous_end = 0;
   while (true) {
     clang::Token token;
@@ -69,6 +70,7 @@ static auto lexical_breaks(
       braced = false;
       complete = false;
       comment_group = false;
+      after_opening = false;
       continue;
     }
 
@@ -95,11 +97,11 @@ static auto lexical_breaks(
       const std::size_t newline = source.rfind('\n', offset);
       const std::size_t line = newline == std::string::npos ? 0 : newline + 1;
       const bool standalone = source.find_first_not_of(" \t\r", line) == offset;
-      if (standalone && !comment_group && offset != 0) {
+      if (standalone && !comment_group && !after_opening && offset != 0) {
         boundaries.insert(offset);
       }
 
-      comment_group = standalone;
+      comment_group = standalone || after_opening;
     } else {
       comment_group = false;
     }
@@ -110,6 +112,7 @@ static auto lexical_breaks(
     }
 
     previous_end = offset + token.getLength();
+    after_opening = token.is(clang::tok::l_brace);
   }
 }
 
@@ -142,6 +145,13 @@ auto Paragraphs::collect(
       const clang::SourceLocation location = statement->getBeginLoc();
       if (location.isInvalid() || statement->getEndLoc().isInvalid() || location.isMacroID() ||
           statement->getEndLoc().isMacroID()) {
+        if (state == 2 && location.isMacroID()) {
+          const auto invocation = sources.getExpansionLoc(location);
+          if (sources.isWrittenInMainFile(invocation)) {
+            boundaries.insert(sources.getFileOffset(invocation));
+          }
+        }
+
         state = -1;
         continue;
       }

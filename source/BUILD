@@ -35,6 +35,7 @@ filegroup(
         "toolchain/export.h",
         "toolchain/memory/lifetime.hpp",
         "toolchain/toolchain.h",
+        "toolchain/toolchain.hpp",
     ],
 )
 
@@ -46,8 +47,8 @@ filegroup(
         "toolchain/compile/source_location.hpp",
         ":header_files",
         "//source/bazel:sources",
-        "//source/toolchain/validation:sources",
         "//source/toolchain/format_native:sources",
+        "//source/toolchain/validation:sources",
         "//source/vscode:sources",
     ],
 )
