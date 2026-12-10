@@ -1,7 +1,7 @@
 // Tetrodotoxin Project
 // Copyright (c) 2023-present Matt Kaes and contributors
 
-#include "validation/data/sdk/project.h"
+#include <validation/data/sdk/project.h>
 
 #if EXPECT_STATIC != defined(TETRO_TOOLCHAIN_STATIC)
 #error The independent dependency variant must supply matching declarations.

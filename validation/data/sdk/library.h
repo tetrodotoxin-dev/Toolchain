@@ -5,7 +5,7 @@
 #define TOOLCHAIN_TEST_LIBRARY_H
 
 #include "toolchain/toolchain.h"
-#include "validation/data/sdk/public.h"
+#include <validation/data/sdk/public.h>
 
 #if TOOLCHAIN_TEST_VALUE != 21
 #error The public definition must reach both the implementation and consumers.

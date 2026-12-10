@@ -2,7 +2,7 @@
 // Copyright (c) 2023-present Matt Kaes and contributors
 
 #include "toolchain/toolchain.h"
-#include "validation/data/sdk/library.h"
+#include <validation/data/sdk/library.h>
 
 _Static_assert(sizeof(U8) == 1, "U8 requires one byte");
 _Static_assert(sizeof(U16) == 2, "U16 requires two bytes");
@@ -17,19 +17,19 @@ _Static_assert(sizeof(R64) == 8, "R64 requires eight bytes");
 _Static_assert(sizeof(Count) == sizeof(U64), "Count uses the SDK width");
 
 #if EXPECT_COMPONENT
-#include "validation/data/sdk/project.h"
+#include <validation/data/sdk/project.h>
 
 #if TOOLCHAIN_PROJECT_VALUE != 1
 #error A component must receive its declared external dependency.
 #endif
 
-#if __has_include("validation/data/sdk/optional.h")
+#if __has_include(<validation/data/sdk/optional.h>)
 #error The selected SDK component exposes an unrelated header.
 #endif
 
 #else
 
-#if __has_include("validation/data/sdk/project.h")
+#if __has_include(<validation/data/sdk/project.h>)
 #error The complete SDK must keep implementation dependencies private.
 #endif
 
@@ -57,8 +57,8 @@ _Static_assert(sizeof(Count) == sizeof(U64), "Count uses the SDK width");
 #if __has_include(                                         \
     "project_detail.h") ||                                 \
     __has_include(                                         \
-        "validation/data/sdk/private/library_detail.h") || \
-        __has_include("validation/data/sdk/runtime.h")
+        <validation/data/sdk/private/library_detail.h>) || \
+        __has_include(<validation/data/sdk/runtime.h>)
 #error SDK implementation dependency headers crossed the public boundary.
 #endif
 

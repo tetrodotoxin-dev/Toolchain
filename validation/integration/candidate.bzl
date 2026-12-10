@@ -18,6 +18,9 @@ def candidate_snapshot():
             "TETRO.project",
             "defs.bzl",
             "//source:sources",
+            # The real source release also contains these fixture headers.
+            # Consumers must resolve the imported SDK instead of its lookalikes.
+            "//validation/data:source_archive_headers",
             "//validation/data:sdk/toolchain.build.tpl",
         ],
         extension = "tar.gz",

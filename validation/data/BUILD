@@ -42,6 +42,11 @@ exports_files(
     ],
 )
 
+filegroup(
+    name = "source_archive_headers",
+    srcs = glob(["sdk/**/*.h"]),
+)
+
 cc_binary(
     name = "reporting",
     testonly = True,
@@ -237,10 +242,14 @@ library(
            ),
 )
 
+# Angle includes distinguish packaged SDK headers from the fixture files in a
+# complete Toolchain source release. Provider compilation uses the same spelling.
 cc_library(
     name = "public",
     hdrs = ["sdk/public.h"],
     defines = ["TOOLCHAIN_TEST_PUBLIC=1"],
+    include_prefix = "validation/data/sdk",
+    strip_include_prefix = "sdk",
 )
 
 cc_library(
