@@ -7,6 +7,7 @@
 #include "clang/Lex/Lexer.h"
 #include "clang/Tooling/Core/Replacement.h"
 #include "llvm/Support/Error.h"
+#include "toolchain/format_native/comment_layout.hpp"
 
 #include <cstddef>
 #include <utility>
@@ -49,7 +50,8 @@ static auto join_opening_comments(std::string source, const clang::format::Forma
         const auto first = source.find('\n', previous_end);
         const auto last = source.rfind('\n', offset);
         if (first < last && last < offset) {
-          gaps.emplace_back(previous_end, unsigned(last) - previous_end);
+          const auto line_start = source[last - 1] == '\r' ? last - 1 : last;
+          gaps.emplace_back(previous_end, unsigned(line_start) - previous_end);
         }
       }
 
@@ -114,16 +116,27 @@ auto Layout::format(
     return false;
   }
 
+  auto code_style = style->value;
+  const bool reflow = !code_style.DisableFormat &&
+                      code_style.ReflowComments == clang::format::FormatStyle::RCS_Always;
+  if (reflow) {
+    code_style.ReflowComments = clang::format::FormatStyle::RCS_IndentOnly;
+  }
+
   const clang::tooling::Range sorted_file(0, static_cast<unsigned>(sorted->size()));
-  const auto replacements = clang::format::reformat(style->value, *sorted, {sorted_file}, path);
+  const auto replacements = clang::format::reformat(code_style, *sorted, {sorted_file}, path);
   auto output = clang::tooling::applyAllReplacements(*sorted, replacements);
   if (!output) {
     error = llvm::toString(output.takeError());
     return false;
   }
 
-  // LibFormat can add braces around an unbraced branch. Normalize its leading
-  // comment afterward so the first formatting pass is already stable.
+  // LibFormat can add braces around an unbraced branch. Normalize its leading comment afterward so
+  // the first formatting pass is already stable.
   formatted = join_opening_comments(std::move(*output), style->value);
+  if (reflow) {
+    formatted = CommentLayout::reflow(formatted, code_style.ColumnLimit);
+  }
+
   return true;
 }

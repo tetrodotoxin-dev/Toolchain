@@ -52,7 +52,9 @@ def macro_comments(formatter, root):
                         f"auto case_{index}(bool ready) -> void {{\n{control}\n"
                         f"{comment}\n{gap}{invocation}\n}}\n"
                     )
-                    indented = comment.replace("\n", "\n  ")
+                    indented = (
+                        comment.replace("\n", "\n  ") if block else f"// Case {index}. Code context."
+                    )
                     expected.append(f"{ending}\n\n  {indented}\n  {invocation}")
     source += (
         "auto first() -> void {\n// First context.\nRUN();\n}\n"
@@ -276,8 +278,7 @@ def main(formatter):
             "    auto buffer = allocate(size);\n"
             "  }\n\n"
             "  auto other_size = input_size();\n\n"
-            "  // A comment!\n"
-            "  // The comment continues.\n"
+            "  // A comment! The comment continues.\n"
             "  auto other_buffer = allocate(other_size);\n"
             "  if (true) {\n"
             "    process(other_buffer);\n"
@@ -410,7 +411,7 @@ def main(formatter):
         assert "} catch (...) {" in expanded, expanded
         assert "} // Keep this here." in expanded or "}  // Keep this here." in expanded, expanded
         assert "};\n\n  callback();" in expanded, expanded
-        assert "callback();\n\n  // One comment.\n  // Another line.\n  action();" in expanded, expanded
+        assert "callback();\n\n  // One comment. Another line.\n  action();" in expanded, expanded
         assert "#define KEEP()" in expanded, expanded
         run(formatter, continuations, "--check")
 
@@ -458,6 +459,76 @@ def main(formatter):
         assert prose in expanded, expanded
         assert declaration in expanded, expanded
         run(formatter, comments, "--check")
+
+        reflow = root / "comment_paragraphs.cpp"
+        reflow.write_text(
+            "// This paragraph starts on one line\n"
+            "// and its continuation fits on that same line.\n"
+            "//\n"
+            "// - An item wraps within the configured width and its continuation needs to "
+            "keep the indentation used by the original list item.\n"
+            "//   - A nested item also needs enough text to wrap so its hanging indentation "
+            "can be compared to the indentation of the outer bullet.\n"
+            "// 2. A numbered item has enough text to wrap and the continuation follows the "
+            "width of the item marker once it breaks across lines.\n"
+            "//\n"
+            "// ```cpp\n"
+            "// auto value = example();\n"
+            "// use(value);\n"
+            "// ```\n"
+            "//\n"
+            "// clang-format off: keep the example's authored spacing\n"
+            "// Keep  this line.\n"
+            "// Keep  this other line.\n"
+            "// clang-format on: the example ends here\n"
+            "//\n"
+            "static_assert(true); /* clang-format off */\n"
+            "// Also keep  this line.\n"
+            "// And this  separate line.\n"
+            "/* clang-format on */\n"
+            "//\n"
+            "//   Input       Result\n"
+            "//   Complex     100 MB/s\n"
+            "static_assert(true);\n",
+            encoding="utf-8",
+        )
+        run(formatter, reflow)
+        expanded = reflow.read_text(encoding="utf-8")
+        assert "// This paragraph starts on one line and its continuation fits on that same line.\n//\n" in expanded, expanded
+        assert re.search(r"(?m)^// - .+\n//   \S", expanded), expanded
+        assert re.search(r"(?m)^//   - .+\n//     \S", expanded), expanded
+        assert re.search(r"(?m)^// 2\. .+\n//    \S", expanded), expanded
+        assert "// ```cpp\n// auto value = example();\n// use(value);\n// ```" in expanded, expanded
+        assert "// Keep  this line.\n// Keep  this other line." in expanded, expanded
+        assert "// Also keep  this line.\n// And this  separate line." in expanded, expanded
+        assert "//   Input       Result\n//   Complex     100 MB/s" in expanded, expanded
+        run(formatter, reflow)
+        assert reflow.read_text(encoding="utf-8") == expanded
+
+        crlf_style = root / "crlf.clang-format"
+        shared_style = Path("source/bazel/rules/.clang-format")
+        crlf_style.write_text(
+            shared_style.read_text(encoding="utf-8")
+            .replace("ColumnLimit: 100", "ColumnLimit: 60")
+            .replace("LineEnding: LF", "LineEnding: CRLF"),
+            encoding="utf-8",
+        )
+        crlf = root / "comment_crlf.cpp"
+        crlf.write_bytes(
+            b"auto work() -> void {\r\n\r\n"
+            b"  // This paragraph is long enough\r\n"
+            b"  // to need wrapping after the formatter joins its lines.\r\n"
+            b"  static_assert(true);\r\n}\r\n"
+        )
+        run(formatter, crlf, "--style", str(crlf_style))
+        formatted = crlf.read_bytes()
+        assert b"\n" not in formatted.replace(b"\r\n", b""), formatted
+        assert (
+            b"{\r\n  // This paragraph is long enough to need wrapping after"
+            b"\r\n  // the formatter joins its lines." in formatted
+        ), formatted
+        run(formatter, crlf, "--style", str(crlf_style))
+        assert crlf.read_bytes() == formatted
 
         source = root / "alias.cpp"
         source.write_text(
