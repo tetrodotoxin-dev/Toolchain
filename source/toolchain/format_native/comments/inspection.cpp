@@ -13,6 +13,26 @@
 
 using namespace Toolchain::FormatNative;
 
+static auto repeats_view_lifetime(const Comments::Source& comment) -> bool {
+  const auto text = Comments::Text::normalize(comment.comment);
+  const bool restatement = Comments::Pattern::full(
+      R"((?:(?:the )?caller (?:must )?keep(?:s)? (?:the |an? )?(?:input |source )?View(?: storage)? )"
+      R"((?:alive|accessible|valid)|(?:the |an? )?(?:input |source )?View(?: storage)? )"
+      R"((?:must remain|must stay|remains|stays) (?:alive|accessible|valid)) )"
+      R"((?:until (?:the )?(?:call|function|construction|operation|transfer) returns|)"
+      R"(for (?:the |its )?(?:entire |whole )?(?:call|duration of the (?:call|operation))|)"
+      R"(throughout (?:the )?(?:call|operation))\.?)",
+      text);
+  if (!restatement) {
+    return false;
+  }
+
+  const bool view_declaration = Comments::Pattern::has(
+      R"(^\s*(?:template\s*<[^>]*>\s*)?(?:class|struct)\s+(?:View|Bytes|Vector|Matrix)\b)",
+      comment.attached, false);
+  return !view_declaration;
+}
+
 auto Comments::Inspection::collect(std::string_view path, std::string_view source) -> Result {
   Result result;
   const auto scanned = Scan::collect(path, source);
@@ -44,9 +64,7 @@ auto Comments::Inspection::collect(std::string_view path, std::string_view sourc
            "borrowed is prohibited comment terminology; describe the actual access and lifetime"});
     }
 
-    if (Pattern::has(
-            R"(caller keeps (?:the )?View storage valid until construction returns)",
-            comment.comment)) {
+    if (repeats_view_lifetime(comment)) {
       result.issues.push_back(
           {comment.line, "explain copying or allocation instead of restating the View contract"});
     }

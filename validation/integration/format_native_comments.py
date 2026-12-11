@@ -215,11 +215,64 @@ def scale(formatter, root):
     )
 
 
+def view_lifetime(formatter, root):
+    path = root / "source/perimortem/operation.cpp"
+    path.parent.mkdir(parents=True)
+    (root / "TETRO.project").write_text('{"name":"perimortem"}', encoding="utf-8")
+    license = (
+        "// Tetrodotoxin Project\n"
+        "// Copyright (c) 2023-present Matt Kaes and contributors\n\n"
+    )
+    cases = (
+        ("The caller keeps the View storage valid until construction returns.", True),
+        ("The caller keeps the input View alive for the duration of the call.", True),
+        ("The input View must remain valid for the entire call.", True),
+        ("The View must remain valid until the callback returns.", False),
+        ("The input View must remain valid for the entire call. Its bytes are copied into the result.", False),
+        ("Directory reuses one child Path for siblings. A callback that keeps its View must copy the child before returning.", False),
+    )
+    for comment, warned in cases:
+        path.write_text(license + f"// {comment}\nstatic_assert(true);\n", encoding="utf-8")
+        result = subprocess.run([str(formatter), str(path)], capture_output=True, text=True)
+        found = "instead of restating the View contract" in result.stderr
+        assert found == warned, (comment, result.stdout, result.stderr)
+
+    path.write_text(
+        license
+        + "// The input View must remain valid for the entire call.\n"
+        + "struct View {};\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run([str(formatter), str(path)], capture_output=True, text=True)
+    assert "instead of restating the View contract" not in result.stderr, result.stderr
+
+
+def reasoning_examples(helper):
+    comments = (
+        "Time uses the host's monotonic clock to order local events and measure elapsed time. "
+        "Use samples within the current run. Store elapsed durations when timing data needs to "
+        "survive a restart, since a duration doesn't depend on the clock's origin.",
+        "The caller must guarantee the lifetime of the value.",
+        "The sequence always contains exactly 42 values.",
+        "The sequence contains values.",
+    )
+    clock, generic, numbered, plain = invoke(helper, [{"comment": text} for text in comments])
+    assert clock["score"] < generic["score"], (clock, generic)
+    def signals(row):
+        return {signal["name"] for signal in row["signals"]}
+    assert "causal account" in signals(clock)
+    assert "lifetime relation" in signals(generic)
+    # The score recognizes a number as checkable. The reviewer establishes its truth.
+    assert "checkable detail" in signals(numbered) - signals(plain)
+
+
 if __name__ == "__main__":
     formatter, helper, patterns = map(lambda path: Path(path).resolve(), sys.argv[1:])
     subprocess.run([str(patterns)], check=True, timeout=30)
     with tempfile.TemporaryDirectory(prefix="native-comments-") as temporary:
         root = Path(temporary)
         regressions(helper)
+        reasoning_examples(helper)
         reporting(formatter, root / "report")
         scale(formatter, root / "scale")
+        view_lifetime(formatter, root / "view-lifetime")
