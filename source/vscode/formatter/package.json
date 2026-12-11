@@ -2,7 +2,7 @@
   "name": "toolchain-formatter",
   "displayName": "Tetrodotoxin Formatter",
   "description": "Format C and C++ buffers with the project's native Toolchain rules.",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "publisher": "tetrodotoxin",
   "license": "MIT",
   "engines": {"vscode": "^1.85.0"},
