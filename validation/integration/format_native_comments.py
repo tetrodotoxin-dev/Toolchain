@@ -166,6 +166,21 @@ def reporting(formatter, root):
         skipped.stdout + skipped.stderr
     )
 
+    for wording, status in (("admits its level", 1), ("accepts its level", 0)):
+        path.write_text(
+            "// Tetrodotoxin Project\n"
+            "// Copyright (c) 2023-present Matt Kaes and contributors\n"
+            "\n#pragma once\n\nnamespace Perimortem {\n\n"
+            f"// Value builds a diagnostic when the current thread {wording}.\n"
+            "// The sink receives its text before the caller can release the source.\n"
+            "class Value {};\n}\n",
+            encoding="utf-8",
+        )
+        terminology = subprocess.run(command, capture_output=True, text=True, encoding="utf-8")
+        assert terminology.returncode == status, terminology.stdout + terminology.stderr
+        advice = "replace 'admit' wording with what the code accepts and under which conditions"
+        assert (advice in terminology.stderr) == (status == 1), terminology.stderr
+
 
 def scale(formatter, root):
     folder = root / "source/scale/core"

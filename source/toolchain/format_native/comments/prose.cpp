@@ -60,7 +60,8 @@ auto Comments::Prose::classify(std::string_view source) -> Verdict {
   const bool namespace_annotation =
       Pattern::full(R"((?:end\s+)?namespace(?:\s+[A-Za-z_][A-Za-z0-9_:]*)?)", comment);
   if (prohibited) {
-    verdict.add("prohibited alias word", 100, 100);
+    verdict.add(
+        "replace 'admit' wording with what the code accepts and under which conditions", 100, 100);
   }
 
   if (Pattern::has(
