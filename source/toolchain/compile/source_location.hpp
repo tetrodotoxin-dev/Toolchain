@@ -22,16 +22,15 @@ class source_location {
 }  // namespace std
 
 namespace Toolchain::Compile {
-// SourceLocation isolates the compiler source location builtin and its record
-// layout. Toolchain projects can therefore capture callers during constant
-// evaluation while sharing one compiler ABI. File and function pointers refer
-// to read only program storage, but carry no extent or encoding promise.
-// Consumers establish those string boundaries before publishing the location
-// through their own interfaces.
+// SourceLocation isolates the compiler source location builtin and its record layout. Toolchain
+// projects can therefore capture callers during constant evaluation while sharing one compiler ABI.
+// File and function pointers refer to read only program storage, but carry no extent or encoding
+// promise. Consumers establish those string boundaries before publishing the location through their
+// own interfaces.
 class SourceLocation {
  public:
-  // The default argument is evaluated at the caller and records that location
-  // in read only program storage.
+  // The default argument is evaluated at the caller and records that location in read only program
+  // storage.
   static consteval auto current(
       const std::source_location::__impl* location = __builtin_source_location())
       -> SourceLocation {

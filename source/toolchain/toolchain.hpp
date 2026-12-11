@@ -5,15 +5,15 @@
 
 #include "toolchain/toolchain.h"
 
-// C++26 placement new expressions still require explicit declarations. Native
-// declarations match the pinned libraries so either include order is valid.
-// Keeping them here avoids adding <new> to every core container.
+// C++26 placement new expressions still require explicit declarations. Native declarations match
+// the pinned libraries so either include order is valid. Keeping them here avoids adding <new> to
+// every core container.
 
 #ifdef TOOLCHAIN_WASM
 
-// Pinned Web libc++ groups all four placement operations under this guard.
-// Supply the complete group so later standard headers retain their remaining
-// declarations without adding incompatible ABI attributes to these functions.
+// Pinned Web libc++ groups all four placement operations under this guard. Supply the complete
+// group so later standard headers retain their remaining declarations without adding incompatible
+// ABI attributes to these functions.
 
 #ifndef _LIBCPP___NEW_PLACEMENT_NEW_DELETE_H
 #define _LIBCPP___NEW_PLACEMENT_NEW_DELETE_H
@@ -38,8 +38,8 @@ auto operator delete(void*, void*) noexcept -> void;
 
 #endif
 
-// Bool fixes boolean storage at one byte while preserving the language's
-// boolean expressions. True and False retain that type through deduction.
+// Bool fixes boolean storage at one byte while preserving the language's boolean expressions. True
+// and False retain that type through deduction.
 struct Bool {
   constexpr Bool() : value(false) {}
 

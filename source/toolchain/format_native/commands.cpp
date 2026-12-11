@@ -66,15 +66,15 @@ static auto source_arguments(std::vector<std::string>& arguments, bool header, s
         return false;
       }
 
-      // Paired source includes replace the build compiler's PCH during CPP
-      // analysis. Header analysis excludes that implementation prefix entirely.
+      // Paired source includes replace the build compiler's PCH during CPP analysis. Header
+      // analysis excludes that implementation prefix entirely.
       index += header ? 3 : 1;
       continue;
     }
 
     if (argument.starts_with("/Yu") || argument.starts_with("/Yc") || argument.starts_with("/Fp")) {
-      // The build compiler and embedded parser can have incompatible PCHs.
-      // CPP analysis keeps forced includes and parses their source instead.
+      // The build compiler and embedded parser can have incompatible PCHs. CPP analysis keeps
+      // forced includes and parses their source instead.
       if (argument.size() == 3 && index + 1 < arguments.size()) {
         ++index;
       }
@@ -181,8 +181,8 @@ auto Commands::load(
 
       arguments = std::move(retained);
 
-      // A driver option gives each worker its own relative include base without
-      // changing the process directory underneath other workers.
+      // A driver option gives each worker its own relative include base without changing the
+      // process directory underneath other workers.
       arguments.push_back("-working-directory=" + entry.Directory);
     } else if (extra.empty()) {
       const auto extension = std::filesystem::path(file).extension();

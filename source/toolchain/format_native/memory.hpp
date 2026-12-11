@@ -12,8 +12,8 @@
 #include <vector>
 
 namespace Toolchain::FormatNative {
-// Memory keeps allocation and byte primitives inside their reviewed owners.
-// Resolved references catch function aliases as well as direct calls.
+// Memory keeps allocation and byte primitives inside their reviewed owners. Resolved references
+// catch function aliases as well as direct calls.
 class Memory : public clang::ast_matchers::MatchFinder::MatchCallback {
  public:
   static auto observe(clang::Preprocessor& preprocessor, Report& report) -> void;

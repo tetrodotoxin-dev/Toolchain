@@ -99,8 +99,8 @@ auto Ownership::header_budget(unsigned requested) const -> unsigned {
     return requested;
   }
 
-  // Clang's callback interfaces require its full AST declarations. These private
-  // headers are reviewed individually so new adapters keep the normal budget.
+  // Clang's callback interfaces require its full AST declarations. These private headers are
+  // reviewed individually so new adapters keep the normal budget.
   static constexpr const char* llvm_headers[] = {
     "source/toolchain/format_native/aliases.hpp",
     "source/toolchain/format_native/callbacks.hpp",
@@ -122,8 +122,8 @@ auto Ownership::header_budget(unsigned requested) const -> unsigned {
     }
   }
 
-  // MSVC's STL alone exceeds the ordinary 200 ms budget. The native formatter
-  // uses a 350 ms baseline while runtime and SDK headers retain the smaller limit.
+  // MSVC's STL alone exceeds the ordinary 200 ms budget. The native formatter uses a 350 ms
+  // baseline while runtime and SDK headers retain the smaller limit.
   return native_formatter() ? 350 : 200;
 }
 
@@ -146,8 +146,8 @@ auto Ownership::verify(const std::string& path, const std::string& source, Repor
 
   llvm::SHA256 digest;
 
-  // Only code tokens contribute to the reviewed digest, so formatting and
-  // comment edits cannot add new builtin operations to the approved boundary.
+  // Only code tokens contribute to the reviewed digest, so formatting and comment edits cannot add
+  // new builtin operations to the approved boundary.
   const Policy::Tokens tokens(source);
   for (const auto& token : tokens.values) {
     digest.update(std::to_string(token.text.size()));

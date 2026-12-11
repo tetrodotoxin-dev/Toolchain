@@ -10,9 +10,9 @@
 #include <vector>
 
 namespace Toolchain::FormatNative::Comments {
-// Text removes comment markers so prose rules apply equally to line and block
-// comments. Paragraph boundaries remain visible because type introductions and
-// implementation details have different review requirements.
+// Text removes comment markers so prose rules apply equally to line and block comments. Paragraph
+// boundaries remain visible because type introductions and implementation details have different
+// review requirements.
 class Text {
  public:
   static auto normalize(std::string_view source) -> std::string;

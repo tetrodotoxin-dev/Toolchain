@@ -12,10 +12,9 @@
 #include <vector>
 
 namespace Toolchain::FormatNative {
-// Returns moves explicit C++ result types after the function parameters.
-// Method qualifiers stay attached to the function, and C linkage retains its
-// C declaration spelling. Deduced results retain auto because a closure can
-// have no name for its result type.
+// Returns moves explicit C++ result types after the function parameters. Method qualifiers stay
+// attached to the function, and C linkage retains its C declaration spelling. Deduced results
+// retain auto because a closure can have no name for its result type.
 class Returns : public clang::ast_matchers::MatchFinder::MatchCallback {
  public:
   auto run(const clang::ast_matchers::MatchFinder::MatchResult& match) -> void override;

@@ -11,8 +11,8 @@
 #include <string>
 
 namespace Toolchain::FormatNative::Policy {
-// Headers checks declarations and includes across host configurations.
-// A C reader must never encounter C++ declarations in a fusion header.
+// Headers checks declarations and includes across host configurations. A C reader must never
+// encounter C++ declarations in a fusion header.
 class Headers {
  public:
   static auto collect(const std::string& path, const Tokens& source, Report& report) -> void;

@@ -11,9 +11,9 @@
 #include <string>
 
 namespace Toolchain::FormatNative {
-// Directives separates preprocessor branches and macro groups with blank lines.
-// Continued directives and adjacent include guards must remain together because
-// their line boundaries affect preprocessing.
+// Directives separates preprocessor branches and macro groups with blank lines. Continued
+// directives and adjacent include guards must remain together because their line boundaries affect
+// preprocessing.
 class Directives {
  public:
   static auto collect(

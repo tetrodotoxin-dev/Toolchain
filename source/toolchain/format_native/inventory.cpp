@@ -203,8 +203,8 @@ auto Inventory::check(
       continue;
     }
 
-    // Most implementation files cannot define any selected type. Looking for
-    // its final name avoids lexing those files while preserving exact checks.
+    // Most implementation files cannot define any selected type. Looking for its final name avoids
+    // lexing those files while preserving exact checks.
     bool relevant = false;
     for (const auto leaf : names) {
       if ((*source)->getBuffer().contains(leaf)) {

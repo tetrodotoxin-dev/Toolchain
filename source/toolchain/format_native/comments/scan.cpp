@@ -90,8 +90,8 @@ auto Comments::Scan::collect(std::string_view path, std::string_view source) -> 
   language.CPlusPlus23 = true;
   language.LineComment = true;
 
-  // Raw lexing needs only an offset origin, so comment extraction never opens
-  // the source's include tree.
+  // Raw lexing needs only an offset origin, so comment extraction never opens the source's include
+  // tree.
   const auto origin = clang::SourceLocation::getFromRawEncoding(1);
   clang::Lexer lexer(
       origin, language, buffer->getBufferStart(), buffer->getBufferStart(), buffer->getBufferEnd());

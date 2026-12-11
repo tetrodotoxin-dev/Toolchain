@@ -6,17 +6,16 @@
 #include "toolchain/toolchain.h"
 
 namespace Toolchain::Compile {
-// Allocation owns a value initialized array that exists only during constant
-// evaluation. Immediate construction prevents its address from escaping into
-// runtime code. Destruction remains constexpr because C++ destroys constant
-// values through the ordinary destructor language rule.
+// Allocation owns a value initialized array that exists only during constant evaluation. Immediate
+// construction prevents its address from escaping into runtime code. Destruction remains constexpr
+// because C++ destroys constant values through the ordinary destructor language rule.
 template <typename Type>
 class Allocation {
  public:
   consteval Allocation() = default;
 
-  // A Count must not silently acquire storage ownership. Explicit construction
-  // makes allocation visible at the call site.
+  // A Count must not silently acquire storage ownership. Explicit construction makes allocation
+  // visible at the call site.
   consteval explicit Allocation(Count capacity)
       : data(capacity ? new Type[capacity]{} : nullptr), capacity(capacity) {}
 

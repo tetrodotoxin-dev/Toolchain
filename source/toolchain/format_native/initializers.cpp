@@ -8,8 +8,8 @@
 using namespace Toolchain::FormatNative;
 
 static auto constructor_range(const clang::Expr* expression) -> clang::SourceRange {
-  // Uninstantiated constructor arguments can be untyped ParenListExpr nodes.
-  // Their parentheses already have the required spelling.
+  // Uninstantiated constructor arguments can be untyped ParenListExpr nodes. Their parentheses
+  // already have the required spelling.
   if (llvm::isa<clang::ParenListExpr>(expression)) {
     return {};
   }
@@ -45,8 +45,8 @@ static auto constructor_range(const clang::Expr* expression) -> clang::SourceRan
 
   const auto* record = expression->getType()->getAsCXXRecordDecl();
   if (record != nullptr) {
-    // Parenthesized aggregate initialization does not extend a reference
-    // member's temporary lifetime. Keep that author decision explicit.
+    // Parenthesized aggregate initialization does not extend a reference member's temporary
+    // lifetime. Keep that author decision explicit.
     for (const auto* field : record->fields()) {
       if (field->getType()->isReferenceType()) {
         return {};

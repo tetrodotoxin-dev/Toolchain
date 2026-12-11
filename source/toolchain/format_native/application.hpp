@@ -4,8 +4,8 @@
 #pragma once
 
 namespace Toolchain::FormatNative {
-// Application checks and formats the selected source files. Compiler arguments
-// after -- let callers use the same configuration as their build.
+// Application checks and formats the selected source files. Compiler arguments after -- let callers
+// use the same configuration as their build.
 class Application {
  public:
   static auto run(int count, const char* arguments[]) -> int;

@@ -10,8 +10,8 @@
 #include <cstddef>
 
 namespace Toolchain::FormatNative::Comments {
-// Statistics combines independent comment reviews without retaining their text.
-// Accepted comments contribute to the mean even when they produce no finding.
+// Statistics combines independent comment reviews without retaining their text. Accepted comments
+// contribute to the mean even when they produce no finding.
 struct Statistics {
   auto add(const Verdict& verdict) -> void;
   auto merge(const Statistics& other) -> void;

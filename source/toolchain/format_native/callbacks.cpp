@@ -89,8 +89,8 @@ static auto callback_site(clang::ASTContext& context, const clang::LambdaExpr& e
     if (site.inline_use && assertion != nullptr) {
       const clang::DeclContext* owner = assertion->getDeclContext();
       if (owner->isTranslationUnit() || owner->isNamespace()) {
-        // Namespace assertions require constexpr callbacks because they have
-        // no statement scope for an ordinary local declaration.
+        // Namespace assertions require constexpr callbacks because they have no statement scope for
+        // an ordinary local declaration.
         site.statement = assertion->getBeginLoc();
         site.constant = true;
         return site;
@@ -162,8 +162,8 @@ auto Callbacks::collect(
 
   std::stable_sort(ordered.begin(), ordered.end(), inner_first);
 
-  // Edits inside a moved lambda travel with its text. Processing inner lambdas
-  // first preserves nested rewrites without parsing the generated source.
+  // Edits inside a moved lambda travel with its text. Processing inner lambdas first preserves
+  // nested rewrites without parsing the generated source.
   std::vector<clang::tooling::Replacement> edits(replacements.begin(), replacements.end());
   std::set<std::pair<unsigned, unsigned>> extracted;
   for (const clang::LambdaExpr* expression : ordered) {

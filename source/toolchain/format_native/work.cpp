@@ -70,8 +70,8 @@ static auto confirm_header(
     return;
   }
 
-  // A wall clock overrun can come from competing workers. Parse the same input
-  // and flags again after the batch finishes before rejecting the header.
+  // A wall clock overrun can come from competing workers. Parse the same input and flags again
+  // after the batch finishes before rejecting the header.
   Report confirmation;
   std::string rewritten;
   if (!Analysis::run(
@@ -174,8 +174,8 @@ auto Work::run(
   std::vector<std::size_t> order(files.size());
   std::iota(order.begin(), order.end(), 0);
 
-  // Parse budgeted headers before implementation files so concurrent LLVM work
-  // does not inflate their timings. Each group still runs in parallel.
+  // Parse budgeted headers before implementation files so concurrent LLVM work does not inflate
+  // their timings. Each group still runs in parallel.
   const auto budgeted = [&](std::size_t index) {
     const auto& path = files[index];
     const bool header = path.ends_with(".hpp") || path.ends_with(".h");

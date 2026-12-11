@@ -6,9 +6,8 @@
 #include "toolchain/toolchain.hpp"
 
 namespace Toolchain::Memory {
-// Lifetime begins an object inside storage managed by its caller. The factory
-// is consumed exactly once and its result uses guaranteed elision into that
-// address.
+// Lifetime begins an object inside storage managed by its caller. The factory is consumed exactly
+// once and its result uses guaranteed elision into that address.
 class Lifetime {
  public:
   template <typename Type, typename Factory>

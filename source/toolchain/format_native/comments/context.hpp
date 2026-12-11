@@ -11,8 +11,8 @@
 #include <string_view>
 
 namespace Toolchain::FormatNative::Comments {
-// Context connects prose evidence to its declaration, domain and source
-// paragraph. Review signals retain the thresholds used by the Python formatter.
+// Context connects prose evidence to its declaration, domain and source paragraph. Review signals
+// retain the thresholds used by the Python formatter.
 class Context {
  public:
   static auto classify(const Source& source, std::string_view code = {}) -> Verdict;

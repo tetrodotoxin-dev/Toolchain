@@ -11,9 +11,9 @@
 #include <string_view>
 
 namespace Toolchain::FormatNative::Comments {
-// Contracts checks whether a primary type explains the public guarantees
-// required to use it. Construction, bounds and lifetime policy remain with that
-// type so unrelated prose cannot stand in for the missing contract.
+// Contracts checks whether a primary type explains the public guarantees required to use it.
+// Construction, bounds and lifetime policy remain with that type so unrelated prose cannot stand in
+// for the missing contract.
 class Contracts {
  public:
   static auto collect(

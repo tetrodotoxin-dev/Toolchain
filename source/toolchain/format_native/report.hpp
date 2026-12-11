@@ -10,15 +10,15 @@
 #include <vector>
 
 namespace Toolchain::FormatNative {
-// Report collects source findings and comment statistics for one file.
-// Accepted comments contribute to statistics without adding a finding.
-// Every finding retains its location and severity for editor diagnostics.
+// Report collects source findings and comment statistics for one file. Accepted comments contribute
+// to statistics without adding a finding. Every finding retains its location and severity for
+// editor diagnostics.
 class Report {
  public:
   auto add(std::string location, std::string message) -> void;
 
-  // Adds a finding only when its location and message are new, so lexical and
-  // AST checks report their shared violation once.
+  // Adds a finding only when its location and message are new, so lexical and AST checks report
+  // their shared violation once.
   auto add_once(std::string location, std::string message) -> void;
   auto review(const Comments::Verdict& verdict) -> void;
   auto print() const -> void;

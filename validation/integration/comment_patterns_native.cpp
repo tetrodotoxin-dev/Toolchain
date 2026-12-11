@@ -13,8 +13,8 @@
 
 using namespace Toolchain::FormatNative;
 
-// Every worker starts with the same expressions, then registers its own rule
-// while other workers continue reading captures from shared programs.
+// Every worker starts with the same expressions, then registers its own rule while other workers
+// continue reading captures from shared programs.
 static auto captures() -> bool {
   constexpr S32 workers = 16;
   std::barrier start(workers);

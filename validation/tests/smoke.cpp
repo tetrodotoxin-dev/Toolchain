@@ -11,8 +11,8 @@ static_assert(__is_constructible(MoveOnly<U32>, MoveOnly<U32>&&));
 static_assert(!__is_constructible(MoveOnly<U32>, const MoveOnly<U32>&));
 static_assert(!__is_assignable(MoveOnly<U32>&, MoveOnly<U32>&&));
 
-// Construction and destruction messages let the external checker verify the
-// ordinary executable lifecycle, including cleanup after its final test.
+// Construction and destruction messages let the external checker verify the ordinary executable
+// lifecycle, including cleanup after its final test.
 struct TestFixture {
   U32 initializations = 0;
   U32 setups = 0;

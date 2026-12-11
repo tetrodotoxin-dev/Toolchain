@@ -4,8 +4,8 @@
 #ifndef TOOLCHAIN_EXPORT_H
 #define TOOLCHAIN_EXPORT_H
 
-// C linkage gives function declarations the same symbol name in C and C++.
-// Export and hidden annotations select symbol visibility independently.
+// C linkage gives function declarations the same symbol name in C and C++. Export and hidden
+// annotations select symbol visibility independently.
 
 #ifdef __cplusplus
 
@@ -17,9 +17,9 @@
 
 #endif
 
-// Export annotations give every SDK one public symbol vocabulary. ELF uses
-// default visibility while Windows uses `__declspec` so the library publishes
-// the same interface without a separate `.def` file.
+// Export annotations give every SDK one public symbol vocabulary. ELF uses default visibility while
+// Windows uses `__declspec` so the library publishes the same interface without a separate `.def`
+// file.
 
 #if defined(_WIN32)
 
@@ -33,9 +33,9 @@
 
 #endif
 
-// Hidden symbols remain available throughout their own executable or shared
-// library. ELF binds those references locally while Windows keeps declarations
-// private by omitting export annotations and using explicit export tables.
+// Hidden symbols remain available throughout their own executable or shared library. ELF binds
+// those references locally while Windows keeps declarations private by omitting export annotations
+// and using explicit export tables.
 
 #if defined(_WIN32)
 
@@ -47,9 +47,9 @@
 
 #endif
 
-// A recognized flag expands to a pair whose second argument is the annotation.
-// Other flags leave one argument, so selection uses the supplied fallback.
-// Expand flag values before concatenating them with the lookup prefix.
+// A recognized flag expands to a pair whose second argument is the annotation. Other flags leave
+// one argument, so selection uses the supplied fallback. Expand flag values before concatenating
+// them with the lookup prefix.
 #define TOOLCHAIN_DETAIL_SECOND(first, second, ...) second
 #define TOOLCHAIN_DETAIL_SELECT(...) TOOLCHAIN_DETAIL_SECOND(__VA_ARGS__, 0)
 #define TOOLCHAIN_DETAIL_LOOKUP_RAW(prefix, flag, fallback) \
@@ -59,11 +59,10 @@
 #define TOOLCHAIN_DETAIL_EXPORT_1 0, TOOLCHAIN_EXPORT
 #define TOOLCHAIN_DETAIL_STATIC_1 0,
 
-// EXPORTED(TTX) imports by default but allows for an SDKs to selectively
-// export their own symbols without requiring a dedicated macro for each SDK.
-// Compile the shared implementation with `TTX_EXPORT=1` to export this SDK's
-// symbols at compile time. `TTX_STATIC=1` selects ordinary declarations for
-// both a static implementation and its consumers, taking precedence over
+// EXPORTED(TTX) imports by default but allows for an SDKs to selectively export their own symbols
+// without requiring a dedicated macro for each SDK. Compile the shared implementation with
+// `TTX_EXPORT=1` to export this SDK's symbols at compile time. `TTX_STATIC=1` selects ordinary
+// declarations for both a static implementation and its consumers, taking precedence over
 // `TTX_EXPORT`. Each flag governs only its named library.
 #define EXPORTED(project)                         \
   TOOLCHAIN_DETAIL_LOOKUP(                        \

@@ -27,19 +27,19 @@ struct TestInstance {
   R64 milliseconds = 0;
 };
 
-// The slow threshold shares the report's millisecond unit and supplements each
-// test's pass, fail or skip result.
+// The slow threshold shares the report's millisecond unit and supplements each test's pass, fail or
+// skip result.
 static constexpr R64 slow_test_ms = 1000;
 
-// Static storage gives registrations stable addresses for the process lifetime.
-// The fixed capacity bounds startup work, and constinit keeps initialization
-// complete before constructors in test translation units begin registering.
+// Static storage gives registrations stable addresses for the process lifetime. The fixed capacity
+// bounds startup work, and constinit keeps initialization complete before constructors in test
+// translation units begin registering.
 static constinit TestInstance tests[4096] = {};
 
 static U64 count = 0;
 
-// Registration order defines execution order. Reaching the fixed capacity is a
-// suite configuration error, so registration reports it and terminates startup.
+// Registration order defines execution order. Reaching the fixed capacity is a suite configuration
+// error, so registration reports it and terminates startup.
 Test::Test(const Harness& harness, Bytes<> name, TestFunc run, Bytes<> file, U64 line) {
   if (count == sizeof(tests) / sizeof(*tests)) {
     fputs("Validation registration capacity exceeded the 4096 test limit.\n", stderr);
@@ -101,8 +101,8 @@ auto main(S32 argc, const char* argv[]) -> S32 {
   U64 failed = 0;
   U64 skipped = 0;
 
-  // Twelve columns keep short names readable. Longer registrations expand the
-  // column so every duration remains aligned.
+  // Twelve columns keep short names readable. Longer registrations expand the column so every
+  // duration remains aligned.
   U64 width = 12;
   for (U64 i = 0; i < count; ++i) {
     const auto length = tests[i].name.size;
@@ -122,14 +122,13 @@ auto main(S32 argc, const char* argv[]) -> S32 {
   for (U64 i = 0; i < count; ++i) {
     auto& test = tests[i];
 
-    // Count is published only after the complete entry is stored. Every
-    // selected test therefore retains the Harness reference accepted by
-    // construction.
+    // Count is published only after the complete entry is stored. Every selected test therefore
+    // retains the Harness reference accepted by construction.
     __builtin_assume(test.harness != nullptr);
 
-    // Each contiguous run of one harness forms an initialized group. Returning
-    // to an earlier harness starts another group and invokes its initializer
-    // again, preserving registration order as the complete scheduling rule.
+    // Each contiguous run of one harness forms an initialized group. Returning to an earlier
+    // harness starts another group and invokes its initializer again, preserving registration order
+    // as the complete scheduling rule.
     if (active != test.harness) {
       active = test.harness;
       if (!silent) {
@@ -143,39 +142,38 @@ auto main(S32 argc, const char* argv[]) -> S32 {
       }
     }
 
-    // Fixture setup establishes the body's starting state before timing begins.
-    // Reported milliseconds therefore describe the registered test body even
-    // when preparing each iteration requires substantial work.
+    // Fixture setup establishes the body's starting state before timing begins. Reported
+    // milliseconds therefore describe the registered test body even when preparing each iteration
+    // requires substantial work.
     if (active->setup) {
       active->setup();
     }
 
     const U64 begin = monotonic_clock.time_ns();
 
-    // Assertion macros write one stack result initialized to Pass. This keeps
-    // result control flow in the runner while ASSERT may still return from the
-    // registered body immediately.
+    // Assertion macros write one stack result initialized to Pass. This keeps result control flow
+    // in the runner while ASSERT may still return from the registered body immediately.
     Test::TestResult result = Test::TestResult::Pass;
     test.run(result);
 
     const R64 milliseconds = (monotonic_clock.time_ns() - begin) / 1'000'000.0;
 
-    // The registration already carries the test's name and source location.
-    // Keep its outcome and timing there too so the final report can point to
-    // every failure and slow test after the individual output has scrolled by.
+    // The registration already carries the test's name and source location. Keep its outcome and
+    // timing there too so the final report can point to every failure and slow test after the
+    // individual output has scrolled by.
     test.result = result;
     test.milliseconds = milliseconds;
 
-    // Teardown closes the fixture lifecycle after the body result and duration
-    // are recorded. Every completed body therefore receives one cleanup while
-    // its reported time remains limited to body execution.
+    // Teardown closes the fixture lifecycle after the body result and duration are recorded. Every
+    // completed body therefore receives one cleanup while its reported time remains limited to body
+    // execution.
     if (active->teardown) {
       active->teardown();
     }
 
-    // One switch derives the aggregate count, row label and color from the body
-    // result. An unrecognized value follows the failure path so process status
-    // remains conservative and the row remains visibly incomplete.
+    // One switch derives the aggregate count, row label and color from the body result. An
+    // unrecognized value follows the failure path so process status remains conservative and the
+    // row remains visibly incomplete.
     const char* outcome;
     const char* color;
     switch (result) {
@@ -212,12 +210,12 @@ auto main(S32 argc, const char* argv[]) -> S32 {
     }
   }
 
-  // The pass rate describes completed tests, while skips retain their separate
-  // count. A run with zero completed tests reports an inapplicable rate.
+  // The pass rate describes completed tests, while skips retain their separate count. A run with
+  // zero completed tests reports an inapplicable rate.
   const U64 completed = passed + failed;
 
-  // Overall time includes the harness work and individual test output. Stop
-  // that measurement before formatting the final report.
+  // Overall time includes the harness work and individual test output. Stop that measurement before
+  // formatting the final report.
   const R64 total_ms = (monotonic_clock.time_ns() - started) / 1'000'000.0;
   if (!silent) {
     output_break();
@@ -237,9 +235,8 @@ auto main(S32 argc, const char* argv[]) -> S32 {
     output_break();
   }
 
-  // Failed test locations remain visible in silent runs. Keeping each
-  // `file:line:` token intact lets terminals and editors recognize it as a
-  // source link.
+  // Failed test locations remain visible in silent runs. Keeping each `file:line:` token intact
+  // lets terminals and editors recognize it as a source link.
   if (failed) {
     printf("%s\n  Failed tests:%s\n", fail_color, clear_color);
     for (U64 i = 0; i < count; ++i) {
@@ -251,8 +248,8 @@ auto main(S32 argc, const char* argv[]) -> S32 {
     }
   }
 
-  // The slow list includes every body over the threshold, including passing
-  // tests hidden by silent mode. Recorded durations cover the body itself.
+  // The slow list includes every body over the threshold, including passing tests hidden by silent
+  // mode. Recorded durations cover the body itself.
   bool slow_heading = false;
   for (U64 i = 0; i < count; ++i) {
     const auto& test = tests[i];

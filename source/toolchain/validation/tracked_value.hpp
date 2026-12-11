@@ -6,11 +6,10 @@
 #include "toolchain/toolchain.hpp"
 
 namespace Toolchain::Validation {
-// TrackedValue counts each current object from construction through
-// destruction. Copy and move construction retain the same counter record so a
-// test can compare the number of created and destroyed objects after every
-// temporary and stored value leaves scope. Assignment is disabled because it
-// does not begin or end an object lifetime.
+// TrackedValue counts each current object from construction through destruction. Copy and move
+// construction retain the same counter record so a test can compare the number of created and
+// destroyed objects after every temporary and stored value leaves scope. Assignment is disabled
+// because it does not begin or end an object lifetime.
 template <typename value_type>
 class TrackedValue {
  public:

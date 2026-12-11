@@ -11,9 +11,9 @@
 #include <vector>
 
 namespace Toolchain::FormatNative {
-// Forbidden rejects `wchar_t`, wide literals, `mutable` and unreachable assertions.
-// Resolved declarations keep aliases and function pointers from hiding the
-// forbidden type or operation. Forward declarations require the owning header.
+// Forbidden rejects `wchar_t`, wide literals, `mutable` and unreachable assertions. Resolved
+// declarations keep aliases and function pointers from hiding the forbidden type or operation.
+// Forward declarations require the owning header.
 class Forbidden : public clang::ast_matchers::MatchFinder::MatchCallback {
  public:
   auto run(const clang::ast_matchers::MatchFinder::MatchResult& match) -> void override;

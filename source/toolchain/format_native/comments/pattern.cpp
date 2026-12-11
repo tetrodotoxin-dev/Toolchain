@@ -17,8 +17,8 @@
 
 using namespace Toolchain::FormatNative;
 
-// Program owns an expression that every worker can match. JIT compilation
-// finishes before publication, so matching leaves the shared program unchanged.
+// Program owns an expression that every worker can match. JIT compilation finishes before
+// publication, so matching leaves the shared program unchanged.
 struct Program {
   pcre2_code* code;
 
@@ -55,8 +55,8 @@ static auto shared_program(std::string_view expression, bool insensitive) -> con
       .first->second;
 }
 
-// Matcher gives each worker its own capture storage so simultaneous matches
-// cannot overwrite each other's results.
+// Matcher gives each worker its own capture storage so simultaneous matches cannot overwrite each
+// other's results.
 struct Matcher {
   const Program& program;
   pcre2_match_data* data;
@@ -149,8 +149,8 @@ auto Comments::Pattern::all(std::string_view expression, std::string_view text, 
       break;
     }
 
-    // The subject is unchanged between matches, so its first UTF-8 check
-    // covers every subsequent offset without rescanning the entire buffer.
+    // The subject is unchanged between matches, so its first UTF-8 check covers every subsequent
+    // offset without rescanning the entire buffer.
     validated = true;
     matches.push_back(match);
     offset = match.last;

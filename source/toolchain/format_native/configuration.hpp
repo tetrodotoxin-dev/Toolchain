@@ -8,9 +8,8 @@
 #include <string>
 
 namespace Toolchain::FormatNative {
-// Configuration owns the style shared by source formatting and editor export.
-// `TETRO.project` orders dependency includes. Without a descriptor, standalone
-// inputs retain the supplied style.
+// Configuration owns the style shared by source formatting and editor export. `TETRO.project`
+// orders dependency includes. Without a descriptor, standalone inputs retain the supplied style.
 class Configuration {
  public:
   static auto load(

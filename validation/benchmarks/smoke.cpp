@@ -7,8 +7,8 @@
 
 using namespace Toolchain::Validation;
 
-// These counts are observed after the real benchmark process returns from
-// main. Warm up and measured bodies share the same fixture lifecycle.
+// These counts are observed after the real benchmark process returns from main. Warm up and
+// measured bodies share the same fixture lifecycle.
 struct BenchmarkFixture {
   U32 initializations = 0;
   U32 setups = 0;

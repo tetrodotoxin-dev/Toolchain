@@ -11,9 +11,9 @@
 #include <vector>
 
 namespace Toolchain::FormatNative {
-// Inventory detects implementation types defined by more than one source file.
-// Selected definitions are checked against the repository's other CPP files,
-// including files outside the current formatting selection.
+// Inventory detects implementation types defined by more than one source file. Selected definitions
+// are checked against the repository's other CPP files, including files outside the current
+// formatting selection.
 class Inventory {
  public:
   static auto check(

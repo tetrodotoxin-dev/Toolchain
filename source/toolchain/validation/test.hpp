@@ -8,34 +8,31 @@
 #include "toolchain/validation/harness.hpp"
 
 namespace Toolchain::Validation {
-// Test registers validation callbacks during static initialization so one
-// runner can discover every linked case without a generated inventory. Each
-// registration borrows its static Harness, name, file and callback through
-// process completion. Assertion helpers preserve the compared value types for
-// diagnostics and publish failure through the TestResult supplied to that
-// callback.
+// Test registers validation callbacks during static initialization so one runner can discover every
+// linked case without a generated inventory. Each registration borrows its static Harness, name,
+// file and callback through process completion. Assertion helpers preserve the compared value types
+// for diagnostics and publish failure through the TestResult supplied to that callback.
 class Test {
  public:
   enum class TestResult { Pass, Failed, Skipped };
 
   using TestFunc = void (*)(TestResult&);
 
-  // Construction registers one test and borrows its static harness, name and
-  // callback through process completion.
+  // Construction registers one test and borrows its static harness, name and callback through
+  // process completion.
   Test(const Harness& harness, Bytes<> name, TestFunc run, Bytes<> file, U64 line);
 
-  // Signed and unsigned values use separate overloads so their full ranges
-  // reach the formatter. Decimal formatting is compiled with the runner.
+  // Signed and unsigned values use separate overloads so their full ranges reach the formatter.
+  // Decimal formatting is compiled with the runner.
   static auto print_integer(S64 value) -> void;
   static auto print_integer(U64 value) -> void;
 
-  // Text comparisons mark each differing byte and restore the output color
-  // afterward, so the next assertion starts with ordinary terminal text.
+  // Text comparisons mark each differing byte and restore the output color afterward, so the next
+  // assertion starts with ordinary terminal text.
   static auto print_character(U32 byte, bool different) -> void;
 
-  // The byte element type stays available until formatting. Text writes use the
-  // supplied extent, including bytes after a zero, and hex writes use indexing
-  // through the original typed pointer.
+  // The byte element type stays available until formatting. Text writes use the supplied extent,
+  // including bytes after a zero, and hex writes use indexing through the original typed pointer.
   template <typename Element>
   static auto print_bytes(Bytes<Element> value, bool hexadecimal) -> void {
     if (!hexadecimal) {
@@ -88,8 +85,8 @@ class Test {
   static auto expected(const T& value, bool actual) -> void {
     fputs(actual ? "    ACTUAL = " : "  EXPECTED = ", stdout);
     if constexpr (__is_enum(T)) {
-      // The declared signedness selects the correct 64 bit printer, preserving
-      // negative values and the full unsigned range during promotion.
+      // The declared signedness selects the correct 64 bit printer, preserving negative values and
+      // the full unsigned range during promotion.
       if constexpr (__is_signed(__underlying_type(T))) {
         const S64 promoted = S64(value);
         print_integer(promoted);

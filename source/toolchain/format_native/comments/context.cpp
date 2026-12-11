@@ -263,8 +263,8 @@ auto Comments::Context::classify(const Source& source, std::string_view code) ->
     verdict.add("declaration contract", -10);
   }
 
-  // Short operation contracts need no padding because the function declaration
-  // already identifies their parameters and result.
+  // Short operation contracts need no padding because the function declaration already identifies
+  // their parameters and result.
   const bool operation = Pattern::has(
       R"(^(?:Copies|Moves|Reads|Writes|Reports|Returns|Sets|Compares|Converts|)"
       R"(Allocates|Releases|Formats|Parses|Decodes|Encodes|Constructs)\b)",

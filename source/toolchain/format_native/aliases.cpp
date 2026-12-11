@@ -143,8 +143,8 @@ auto Aliases::collect(
       shared |= !same;
     }
 
-    // A shared use needs the alias's type on every host. Expanding it to the
-    // current branch's type would change another host's compilation.
+    // A shared use needs the alias's type on every host. Expanding it to the current branch's type
+    // would change another host's compilation.
     if (shared) {
       report.add(path, "alias crosses a preprocessor branch; expand it at the platform boundary");
       continue;
@@ -190,8 +190,8 @@ auto Aliases::collect(
         continue;
       }
 
-      // Clang visits typedefs inside qualified names as well as at their uses.
-      // Rewriting the same source range twice would create overlapping edits.
+      // Clang visits typedefs inside qualified names as well as at their uses. Rewriting the same
+      // source range twice would create overlapping edits.
       bool covered = false;
       for (const auto& existing : replaced) {
         if (existing.first <= first && last <= existing.second) {
@@ -215,8 +215,8 @@ auto Aliases::collect(
           return;
         }
 
-        // Member lookup finds the record's injected name. Qualified type
-        // spellings and tag keywords are invalid immediately after `~`.
+        // Member lookup finds the record's injected name. Qualified type spellings and tag keywords
+        // are invalid immediately after `~`.
         expanded = record->getNameAsString();
       }
 

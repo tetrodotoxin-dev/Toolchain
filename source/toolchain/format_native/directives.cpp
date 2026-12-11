@@ -72,8 +72,8 @@ auto Directives::collect(
         std::upper_bound(starts.begin(), starts.end(), offset) - starts.begin() - 1);
     unsigned last = line;
 
-    // Backslash continuations belong to one directive. Paragraph breaks go
-    // outside that complete logical line so they cannot change a macro body.
+    // Backslash continuations belong to one directive. Paragraph breaks go outside that complete
+    // logical line so they cannot change a macro body.
     while (last + 1 < lines.size() && trim(lines[last]).ends_with('\\')) {
       ++last;
     }

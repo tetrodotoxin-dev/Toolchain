@@ -10,9 +10,8 @@
 #include <string_view>
 
 namespace Toolchain::FormatNative::Comments {
-// Reasoning records guarantee wording and concrete evidence in a comment.
-// Sufficiency checks reuse these observations because penalties and credits
-// must use the same interpretation of the text.
+// Reasoning records guarantee wording and concrete evidence in a comment. Sufficiency checks reuse
+// these observations because penalties and credits must use the same interpretation of the text.
 struct Reasoning {
   static auto collect(std::string_view comment, bool benefit, Verdict& verdict) -> Reasoning;
 

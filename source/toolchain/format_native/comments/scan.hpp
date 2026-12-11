@@ -11,9 +11,9 @@
 #include <vector>
 
 namespace Toolchain::FormatNative::Comments {
-// Scan attaches comments to source paragraphs using Clang's raw tokens.
-// It inspects inactive branches too, and masks literals so braces in strings
-// cannot change which declaration a comment describes.
+// Scan attaches comments to source paragraphs using Clang's raw tokens. It inspects inactive
+// branches too, and masks literals so braces in strings cannot change which declaration a comment
+// describes.
 class Scan {
  public:
   struct Result {

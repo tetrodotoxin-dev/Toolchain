@@ -34,8 +34,8 @@ static auto compiler_extension(const Ownership& owner, const clang::DeclContext*
          owner.matches("toolchain", "source/toolchain/compile/source_location.hpp");
 }
 
-// Preamble observes actual directives so strings and comments cannot supply
-// a private marker or stand in for an include.
+// Preamble observes actual directives so strings and comments cannot supply a private marker or
+// stand in for an include.
 class Preamble : public clang::PPCallbacks {
  public:
   Preamble(

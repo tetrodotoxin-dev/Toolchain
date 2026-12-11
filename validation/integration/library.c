@@ -30,8 +30,8 @@
 
 #if defined(__linux__)
 
-// The public linker option redirects this declaration to the wrapper, proving
-// that release metadata carries the consumer's required link behavior.
+// The public linker option redirects this declaration to the wrapper, proving that release metadata
+// carries the consumer's required link behavior.
 S32 toolchain_link_probe(void);
 S32 __wrap_toolchain_link_probe(void) {
   return TOOLCHAIN_TEST_VALUE;

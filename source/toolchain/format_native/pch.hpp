@@ -5,8 +5,8 @@
 
 #define TOOLCHAIN_PRIVATE_HEADER 1
 
-// These interfaces are shared by the AST rule implementation. Compiling them
-// once keeps edits to that implementation from reparsing Clang's headers.
+// These interfaces are shared by the AST rule implementation. Compiling them once keeps edits to
+// that implementation from reparsing Clang's headers.
 #include "clang/AST/ASTConsumer.h"
 #include "clang/AST/DeclCXX.h"
 #include "clang/AST/Expr.h"

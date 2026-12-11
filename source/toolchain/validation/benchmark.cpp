@@ -23,9 +23,9 @@ struct BenchmarkInstance {
   Benchmark::BenchmarkFunc run;
 };
 
-// Static storage gives registrations stable addresses for the process lifetime.
-// The fixed capacities bound startup and measurement work, while constinit
-// completes initialization before benchmark constructors begin registering.
+// Static storage gives registrations stable addresses for the process lifetime. The fixed
+// capacities bound startup and measurement work, while constinit completes initialization before
+// benchmark constructors begin registering.
 static constinit BenchmarkInstance benchmarks[1024] = {};
 
 static CppSize count = 0;
@@ -44,8 +44,8 @@ Benchmark::Benchmark(const Harness& harness, Bytes<> name, BenchmarkFunc run) {
   ++count;
 }
 
-// One process wide counter gives every reported row the same event unit. The
-// first registration establishes that unit for the complete benchmark suite.
+// One process wide counter gives every reported row the same event unit. The first registration
+// establishes that unit for the complete benchmark suite.
 static constinit Bytes<> counter_name;
 static Benchmark::Counter counter = nullptr;
 
@@ -60,9 +60,9 @@ auto Benchmark::register_counter(Bytes<> name, Counter read) -> bool {
 }
 
 auto Benchmark::start_time() -> void {
-  // A zero end marks the interval as open. Clearing the previous value lets a
-  // repeated start select the latest interval, while `measure` supplies the
-  // body return time only when that interval remains open.
+  // A zero end marks the interval as open. Clearing the previous value lets a repeated start select
+  // the latest interval, while `measure` supplies the body return time only when that interval
+  // remains open.
   sample_start = monotonic_clock.time_ns();
   sample_end = 0;
 }
@@ -112,8 +112,8 @@ static auto output_name(Bytes<> name, CppSize width = 0) -> void {
 }
 
 static auto average(CppSize begin, CppSize end) -> R64 {
-  // Average in nanoseconds before converting to microseconds so a short
-  // operation keeps its fractional time in the report.
+  // Average in nanoseconds before converting to microseconds so a short operation keeps its
+  // fractional time in the report.
   R64 total = 0;
   for (CppSize i = begin; i < end; ++i) {
     total += samples[i];
@@ -123,8 +123,8 @@ static auto average(CppSize begin, CppSize end) -> R64 {
 }
 
 static auto sort_samples(CppSize size) -> void {
-  // Halving gaps keep report preparation bounded while the final unit gap
-  // establishes the exact order used by the percentile groups.
+  // Halving gaps keep report preparation bounded while the final unit gap establishes the exact
+  // order used by the percentile groups.
   for (CppSize gap = size / 2; gap; gap /= 2) {
     for (CppSize index = gap; index < size; ++index) {
       const U64 selected = samples[index];
@@ -142,9 +142,8 @@ static auto sort_samples(CppSize size) -> void {
 static auto measure(const BenchmarkInstance& benchmark, CppSize width) -> void {
   const auto& harness = *benchmark.harness;
 
-  // One complete fixture lifecycle establishes lazy code and data state before
-  // measurement. Sampling and counter accumulation then begin from the same
-  // warmed state.
+  // One complete fixture lifecycle establishes lazy code and data state before measurement.
+  // Sampling and counter accumulation then begin from the same warmed state.
   if (harness.setup) {
     harness.setup();
   }
@@ -162,16 +161,15 @@ static auto measure(const BenchmarkInstance& benchmark, CppSize width) -> void {
       harness.setup();
     }
 
-    // Counter reads bracket the complete body. The timed interval may select a
-    // narrower region while the event count continues to describe one complete
-    // invocation.
+    // Counter reads bracket the complete body. The timed interval may select a narrower region
+    // while the event count continues to describe one complete invocation.
     const auto before = counter ? counter() : 0;
     Benchmark::start_time();
     benchmark.run();
 
-    // Benchmarks are allowed to perform their own internal sampling manually.
-    // If the benchmark did not manually mark an end point then create a sample
-    // from the last `start_time` call to ensure we have a proper sample.
+    // Benchmarks are allowed to perform their own internal sampling manually. If the benchmark did
+    // not manually mark an end point then create a sample from the last `start_time` call to ensure
+    // we have a proper sample.
     if (!sample_end) {
       Benchmark::end_time();
     }
@@ -181,15 +179,15 @@ static auto measure(const BenchmarkInstance& benchmark, CppSize width) -> void {
       events += counter() - before;
     }
 
-    // The sample becomes final before fixture teardown. The run budget covers
-    // the complete fixture lifecycle, while the report presents the body span.
+    // The sample becomes final before fixture teardown. The run budget covers the complete fixture
+    // lifecycle, while the report presents the body span.
     if (harness.teardown) {
       harness.teardown();
     }
 
-    // Check elapsed time once per sixteen samples to limit clock overhead for
-    // short bodies. This is a soft budget: every invocation finishes, and at
-    // least sixteen samples are collected even when a benchmark is slow.
+    // Check elapsed time once per sixteen samples to limit clock overhead for short bodies. This is
+    // a soft budget: every invocation finishes, and at least sixteen samples are collected even
+    // when a benchmark is slow.
     if (!(sample_count & 15)) {
       const auto elapsed = monotonic_clock.time_ns() - started;
       if (elapsed >= 1'500'000'000) {
@@ -198,10 +196,9 @@ static auto measure(const BenchmarkInstance& benchmark, CppSize width) -> void {
     }
   }
 
-  // Sort the measurements into fast, middle and slow groups. Round each outer
-  // group down to a whole sample and keep the remainder in the middle.
-  // With at least sixteen samples, all three groups are nonempty and every
-  // sample contributes to exactly one mean.
+  // Sort the measurements into fast, middle and slow groups. Round each outer group down to a whole
+  // sample and keep the remainder in the middle. With at least sixteen samples, all three groups
+  // are nonempty and every sample contributes to exactly one mean.
   sort_samples(sample_count);
 
   const CppSize tenth = sample_count / 10;
@@ -225,13 +222,13 @@ auto main(S32 argc, const char* argv[]) -> S32 {
     return 1;
   }
 
-  // An empty prefix selects the complete suite. A supplied prefix selects
-  // matching harnesses or individual benchmarks regardless of case, and an
-  // unmatched prefix produces an empty measurement report.
+  // An empty prefix selects the complete suite. A supplied prefix selects matching harnesses or
+  // individual benchmarks regardless of case, and an unmatched prefix produces an empty measurement
+  // report.
   //
-  // One byte past the longest registered name distinguishes an oversized
-  // filter. Each `argv` entry is null terminated, so conversion stops at its
-  // first null byte when the prefix is shorter than that bound.
+  // One byte past the longest registered name distinguishes an oversized filter. Each `argv` entry
+  // is null terminated, so conversion stops at its first null byte when the prefix is shorter than
+  // that bound.
   CppSize longest = 0;
   for (CppSize i = 0; i < count; ++i) {
     if (benchmarks[i].name.size > longest) {
@@ -264,9 +261,8 @@ auto main(S32 argc, const char* argv[]) -> S32 {
   output_name("Name", width);
   printf(" %10s %10s %10s", "Fast 10%", "Middle 80%", "Slow 10%");
 
-  // A registered counter appends one event column to every benchmark row. The
-  // 14 byte width keeps its heading aligned with the decimal values printed
-  // below it.
+  // A registered counter appends one event column to every benchmark row. The 14 byte width keeps
+  // its heading aligned with the decimal values printed below it.
   if (counter) {
     putchar(' ');
     for (CppSize i = counter_name.size; i < 14; ++i) {
@@ -283,9 +279,8 @@ auto main(S32 argc, const char* argv[]) -> S32 {
   for (CppSize i = 0; i < count; ++i) {
     const auto& benchmark = benchmarks[i];
 
-    // Count is published only after the complete entry is stored. Every
-    // selected benchmark therefore retains the Harness reference accepted by
-    // construction.
+    // Count is published only after the complete entry is stored. Every selected benchmark
+    // therefore retains the Harness reference accepted by construction.
     __builtin_assume(benchmark.harness != nullptr);
 
     const bool name_matches = matches(benchmark.name, filter);
@@ -294,9 +289,9 @@ auto main(S32 argc, const char* argv[]) -> S32 {
       continue;
     }
 
-    // Preserve registration order. As in the test runner, each transition to
-    // a different harness starts a new group and calls its `init` hook. Setup
-    // and teardown belong to the individual invocations inside `measure`.
+    // Preserve registration order. As in the test runner, each transition to a different harness
+    // starts a new group and calls its `init` hook. Setup and teardown belong to the individual
+    // invocations inside `measure`.
     if (active != benchmark.harness) {
       active = benchmark.harness;
       printf("%s[ START ] ", dim_color);

@@ -12,9 +12,9 @@
 #include <vector>
 
 namespace Toolchain::FormatNative {
-// Callbacks extracts inline lambdas using their parameter names.
-// Unnamed parameters use callback. Existing declarations are never renamed,
-// so the author resolves any name collision reported by the compiler.
+// Callbacks extracts inline lambdas using their parameter names. Unnamed parameters use callback.
+// Existing declarations are never renamed, so the author resolves any name collision reported by
+// the compiler.
 class Callbacks : public clang::ast_matchers::MatchFinder::MatchCallback {
  public:
   auto run(const clang::ast_matchers::MatchFinder::MatchResult& match) -> void override;

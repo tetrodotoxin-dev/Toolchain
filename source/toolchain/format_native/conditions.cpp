@@ -72,8 +72,8 @@ static auto standard_comparison(const clang::FunctionDecl& function) -> bool {
     return false;
   }
 
-  // Standard comparisons read their operands. The signature checks below still
-  // reject writable parameters and results, including project Access values.
+  // Standard comparisons read their operands. The signature checks below still reject writable
+  // parameters and results, including project Access values.
   for (const auto* scope = function.getDeclContext(); scope != nullptr;
        scope = scope->getParent()) {
     const auto* name = llvm::dyn_cast<clang::NamespaceDecl>(scope);

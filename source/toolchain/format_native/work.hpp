@@ -11,10 +11,9 @@
 #include <vector>
 
 namespace Toolchain::FormatNative {
-// Work gives each file its own parser, findings and replacement output. Workers
-// share only immutable compiler configurations and formatting style.
-// All workers finish reading before changed files are written, so includes
-// always see the input source rather than another worker's rewrites.
+// Work gives each file its own parser, findings and replacement output. Workers share only
+// immutable compiler configurations and formatting style. All workers finish reading before changed
+// files are written, so includes always see the input source rather than another worker's rewrites.
 class Work {
  public:
   struct Result {
@@ -27,9 +26,9 @@ class Work {
     std::string timing_source;
   };
 
-  // Format a buffer revision without writing it to disk. Editor clients
-  // apply the returned text only while that revision is still current.
-  // Batch callers defer timing confirmation until their other parsers finish.
+  // Format a buffer revision without writing it to disk. Editor clients apply the returned text
+  // only while that revision is still current. Batch callers defer timing confirmation until their
+  // other parsers finish.
   static auto rewrite(
       const std::string& path,
       const std::string& source,

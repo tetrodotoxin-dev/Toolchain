@@ -55,8 +55,8 @@ auto Forbidden::run(const clang::ast_matchers::MatchFinder::MatchResult& match) 
 
   const auto* lambda = match.Nodes.getNodeAs<clang::LambdaExpr>("forbidden_lambda");
   if (lambda != nullptr) {
-    // An explicit object parameter can make the call operator nonconst without
-    // a mutable declaration. Sort uses that form for its recursive callback.
+    // An explicit object parameter can make the call operator nonconst without a mutable
+    // declaration. Sort uses that form for its recursive callback.
     const bool explicit_object = lambda->getCallOperator()->isExplicitObjectMemberFunction();
     const bool mutable_lambda = lambda->isMutable() && !explicit_object;
     if (mutable_lambda) {

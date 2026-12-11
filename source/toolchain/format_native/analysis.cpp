@@ -39,8 +39,8 @@ static auto location_of(const clang::SourceManager& sources, clang::SourceLocati
   return std::string(presumed.getFilename()) + ":" + std::to_string(presumed.getLine());
 }
 
-// Transformer metadata carries the matched source location through its change
-// callback, including rules that intentionally make no source edit.
+// Transformer metadata carries the matched source location through its change callback, including
+// rules that intentionally make no source edit.
 class FriendLocation : public clang::transformer::MatchComputation<std::string> {
  public:
   auto eval(const clang::ast_matchers::MatchFinder::MatchResult& match, std::string* output) const
@@ -284,8 +284,8 @@ class AnalysisAction : public clang::ASTFrontendAction {
 
   auto BeginInvocation(clang::CompilerInstance& compiler) -> bool override {
     if (quiet) {
-      // The base consumer counts diagnostics without printing. Those counts
-      // preserve the error status of a failed parse when output is suppressed.
+      // The base consumer counts diagnostics without printing. Those counts preserve the error
+      // status of a failed parse when output is suppressed.
       auto consumer = std::make_unique<clang::DiagnosticConsumer>();
       compiler.getDiagnostics().setClient(consumer.release(), true);
 

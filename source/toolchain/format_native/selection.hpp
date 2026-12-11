@@ -7,10 +7,10 @@
 #include <vector>
 
 namespace Toolchain::FormatNative {
-// Selection discovers C and C++ inputs or expands explicit file and directory
-// paths. Recursive scans preserve validation/data because fixtures may be malformed.
-// Selecting a fixture file or directory explicitly opts into formatting it.
-// Generated trees and symbolic links are excluded from recursive scans.
+// Selection discovers C and C++ inputs or expands explicit file and directory paths. Recursive
+// scans preserve validation/data because fixtures may be malformed. Selecting a fixture file or
+// directory explicitly opts into formatting it. Generated trees and symbolic links are excluded
+// from recursive scans.
 class Selection {
  public:
   // Bazel's workspace directory takes precedence over the invocation directory.

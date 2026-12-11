@@ -60,8 +60,8 @@ auto Returns::collect(
   const auto& language = context.getLangOpts();
   std::set<unsigned> seen;
   for (const auto* function : functions) {
-    // Global .h functions retain C syntax when their header is parsed as C++.
-    // Fusion headers use namespaces for their additional C++ interface.
+    // Global .h functions retain C syntax when their header is parsed as C++. Fusion headers use
+    // namespaces for their additional C++ interface.
     const bool c_header = path.ends_with(".h");
     const bool global_function = function->getDeclContext()->isTranslationUnit();
     if (c_header && global_function) {
@@ -164,8 +164,8 @@ auto Returns::collect(
       continue;
     }
 
-    // Numeric and alias rewrites have already resolved the original type.
-    // Move those edits with it instead of emitting an intermediate spelling.
+    // Numeric and alias rewrites have already resolved the original type. Move those edits with it
+    // instead of emitting an intermediate spelling.
     auto result = clang::tooling::applyAllReplacements(source.substr(first, last - first), local);
     if (!result) {
       report.add(path, "return type rewrite failed: " + llvm::toString(result.takeError()));

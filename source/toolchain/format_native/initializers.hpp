@@ -12,8 +12,8 @@
 #include <vector>
 
 namespace Toolchain::FormatNative {
-// Initializers gives object construction its parenthesized spelling.
-// Arrays and designated records retain their literal form.
+// Initializers gives object construction its parenthesized spelling. Arrays and designated records
+// retain their literal form.
 class Initializers : public clang::ast_matchers::MatchFinder::MatchCallback {
  public:
   auto run(const clang::ast_matchers::MatchFinder::MatchResult& match) -> void override;

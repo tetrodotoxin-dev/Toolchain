@@ -93,8 +93,8 @@ static auto load_projects(
     projects.push_back("toolchain");
   }
 
-  // LLVM's JSON object discards declaration order. Its YAML reader also accepts
-  // JSON and preserves that order, after the JSON parser has checked the syntax.
+  // LLVM's JSON object discards declaration order. Its YAML reader also accepts JSON and preserves
+  // that order, after the JSON parser has checked the syntax.
   llvm::SourceMgr manager;
   llvm::yaml::Stream stream((*bytes)->getBuffer(), manager);
   auto* mapping = llvm::cast<llvm::yaml::MappingNode>(stream.begin()->getRoot());

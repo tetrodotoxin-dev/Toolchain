@@ -10,10 +10,10 @@
 #include <vector>
 
 namespace Toolchain::FormatNative::Comments {
-// Pattern matches the fixed comment rules through PCRE2's JIT compiler.
-// Each expression compiles once per process and is shared across workers.
-// Pattern sources come from Toolchain's reviewed rules. Each worker reuses its
-// own capture storage without locking matches. Offsets refer to the original text.
+// Pattern matches the fixed comment rules through PCRE2's JIT compiler. Each expression compiles
+// once per process and is shared across workers. Pattern sources come from Toolchain's reviewed
+// rules. Each worker reuses its own capture storage without locking matches. Offsets refer to the
+// original text.
 class Pattern {
  public:
   struct Match {

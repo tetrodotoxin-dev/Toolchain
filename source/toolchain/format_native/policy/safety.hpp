@@ -11,8 +11,8 @@
 #include <string>
 
 namespace Toolchain::FormatNative::Policy {
-// Safety enforces spelling rules even when the compiler skips the code.
-// AST checks retain responsibility for resolved types and indirect calls.
+// Safety enforces spelling rules even when the compiler skips the code. AST checks retain
+// responsibility for resolved types and indirect calls.
 class Safety {
  public:
   static auto collect(const std::string& path, const Tokens& source, Report& report) -> void;

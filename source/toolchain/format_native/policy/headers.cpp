@@ -9,8 +9,8 @@
 
 using namespace Toolchain::FormatNative;
 
-// Either preserves branches controlled by project macros. Choosing the host's
-// current value would leave the other platform's public declarations unchecked.
+// Either preserves branches controlled by project macros. Choosing the host's current value would
+// leave the other platform's public declarations unchecked.
 enum class Condition { Never, Always, Either };
 
 static auto invert(Condition value) -> Condition {

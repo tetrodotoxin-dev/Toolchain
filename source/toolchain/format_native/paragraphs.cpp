@@ -106,8 +106,8 @@ static auto lexical_breaks(
       comment_group = standalone || after_opening;
     } else {
       if (comment_group && boundaries.contains(offset)) {
-        // AST locations point to the macro call. A leading comment starts its
-        // paragraph, so the call follows without another blank line.
+        // AST locations point to the macro call. A leading comment starts its paragraph, so the
+        // call follows without another blank line.
         boundaries.erase(offset);
         if (blank_before(source, offset)) {
           const auto last = source.rfind('\n', offset);

@@ -10,8 +10,8 @@
 
 using namespace Toolchain::FormatNative;
 
-// The preprocessor resolves macro include names, so indirect spellings of
-// string.h receive the same diagnostic as an ordinary include.
+// The preprocessor resolves macro include names, so indirect spellings of string.h receive the same
+// diagnostic as an ordinary include.
 class MemoryIncludes : public clang::PPCallbacks {
  public:
   MemoryIncludes(clang::SourceManager& sources, Report& report)
