@@ -134,11 +134,23 @@ def _hub(ctx):
     for inventory, record in ctx.attr.repositories.items():
         release = json.decode(record)
         names = json.decode(ctx.read(inventory))
-        declarations = ['package(default_visibility = ["//visibility:public"])']
+        declarations = [
+            'load("@rules_cc//cc:cc_library.bzl", "cc_library")',
+            'package(default_visibility = ["//visibility:public"])',
+            'cc_library(name = "_sdk_abi_empty")',
+        ]
         declarations.extend([
             "alias(name = " + repr(name) + ", actual = " + repr(str(inventory.same_package_label(name))) + ")"
             for name in names
         ])
+        # Each SDK component has an ABI projection for dependency discovery.
+        # A component without an ABI contributes an empty interface, including
+        # when consuming an SDK published before ABI targets were introduced.
+        for name in names:
+            if not name.endswith("_abi"):
+                companion = name + "_abi"
+                actual = str(inventory.same_package_label(companion)) if companion in names else ":_sdk_abi_empty"
+                declarations.append("alias(name = " + repr("_sdk_abi_" + name) + ", actual = " + repr(actual) + ")")
         content = "\n".join(declarations) + "\n"
         directory = release["name"] + ("/static" if release["linkage"] == "static" else "")
         ctx.file(directory + "/BUILD.bazel", content)

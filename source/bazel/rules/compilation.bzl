@@ -25,6 +25,17 @@ def _collect(target, ctx):
         headers.append(compilation.headers)
         sources = [source for source in getattr(ctx.rule.files, "srcs", []) if source.extension in ["c", "cpp"]]
         if sources:
+            private_deps = [
+                dep[CcInfo]
+                for dep in getattr(ctx.rule.attr, "implementation_deps", [])
+                if CcInfo in dep
+            ]
+            if private_deps:
+                compilation = cc_common.merge_cc_infos(
+                    cc_infos = [target[CcInfo]] + private_deps,
+                ).compilation_context
+                headers.append(compilation.headers)
+
             toolchain = find_cpp_toolchain(ctx)
             features = cc_common.configure_features(
                 ctx = ctx,
@@ -46,7 +57,9 @@ def _collect(target, ctx):
                     include_directories = compilation.includes,
                     quote_include_directories = compilation.quote_includes,
                     system_include_directories = compilation.system_includes,
-                    preprocessor_defines = depset(transitive = [compilation.defines, compilation.local_defines]),
+                    preprocessor_defines = depset(
+                        transitive = [compilation.defines, target[CcInfo].compilation_context.local_defines],
+                    ),
                 )
                 arguments = [cc_common.get_tool_for_action(feature_configuration = features, action_name = action)]
                 arguments += cc_common.get_memory_inefficient_command_line(

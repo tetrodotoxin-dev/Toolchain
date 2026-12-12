@@ -23,6 +23,11 @@ def header_path(name):
     return name.removeprefix("include/")
 
 
+def abi_path(path):
+    parts = path.split("/", 3)
+    return len(parts) == 4 and parts[2] == "abi"
+
+
 def private_header_inventory(outputs):
     headers = {}
     for files in outputs.values():
@@ -31,7 +36,7 @@ def private_header_inventory(outputs):
             if path is None:
                 continue
 
-            private = bool(
+            private = (abi_path(path) and path.endswith(".hpp")) or bool(
                 PRIVATE_HEADER.search(Path(source).read_text(encoding="utf-8"))
             )
 
@@ -43,32 +48,36 @@ def private_header_inventory(outputs):
     return headers
 
 
-def validate_private_headers(headers):
+def validate_headers(headers):
     private = {path for path, entries in headers.items() if entries[0][1]}
     for path, entries in headers.items():
         if path in private:
             continue
 
         for source, _ in entries:
-            for include in HEADER_INCLUDE.findall(
-                Path(source).read_text(encoding="utf-8")
-            ):
+            for include in HEADER_INCLUDE.findall(Path(source).read_text(encoding="utf-8")):
                 relative = posixpath.normpath(
                     posixpath.join(posixpath.dirname(path), include)
                 )
 
-                dependency = include if include in private else relative
+                dependency = include if include in headers or abi_path(include) else relative
                 if dependency in private:
                     raise ValueError(
                         f"Public header {path} includes private header {dependency}"
                     )
+
+                if abi_path(path) and include.endswith(".hpp"):
+                    raise ValueError(f"ABI header {path} includes a C++ header: {include}")
+
+                if not abi_path(path) and abi_path(dependency):
+                    raise ValueError(f"Native header {path} includes an ABI header: {include}")
 
     return private
 
 
 def package(manifest, checksums):
     outputs = json.loads(Path(manifest).read_text(encoding="utf-8"))
-    private_headers = validate_private_headers(private_header_inventory(outputs))
+    private_headers = validate_headers(private_header_inventory(outputs))
     digests = []
     for destination, files in sorted(outputs.items()):
         seen = {}
