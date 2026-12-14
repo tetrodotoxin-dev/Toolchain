@@ -32,15 +32,13 @@
 
 // Tetrodotoxin's canonical data model is LP64: bytes are 8 bits, short is 16, int is 32, and long,
 // long long and pointers are 64 bits. The fixed-width types below preserve those integer widths
-// across native C and C++ ABIs. Count is always U64. CppSize follows the compiler's native size
-// type.
+// across native C and C++ ABIs. CppSize follows the compiler's native size type.
 //
 // Native system calls retain their declared types. Converting a project integer to a narrower
 // native type must be explicit at that boundary.
 //
 // Pointers follow the target architecture: eight bytes on 64-bit systems and four bytes on 32-bit
-// systems, including Wasm32 for Godot Web. CppSize follows that native width while Count remains
-// U64.
+// systems, including Wasm32 for Godot Web. CppSize follows that native width.
 typedef unsigned char U8;
 typedef unsigned short int U16;
 typedef unsigned long long U64;
@@ -66,7 +64,13 @@ typedef signed int S32;
 
 typedef float R32;
 typedef double R64;
-typedef U64 Count;
 typedef __SIZE_TYPE__ CppSize;
+
+#ifndef __cplusplus
+
+// A 61 bit encoded size that is passed as a U64 for the C ABI. Valid values span [0, 2^61).
+typedef U64 Count;
+
+#endif
 
 #endif

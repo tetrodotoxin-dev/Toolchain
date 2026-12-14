@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "toolchain/toolchain.h"
+#include "toolchain/toolchain.hpp"
 
 namespace Toolchain::Compile {
 // Allocation owns a value initialized array that exists only during constant evaluation. Immediate
@@ -29,7 +29,7 @@ class Allocation {
     if (this != &other) {
       delete[] data;
       data = nullptr;
-      capacity = 0;
+      capacity = Count();
       take(other);
     }
 
@@ -47,11 +47,11 @@ class Allocation {
     data = other.data;
     capacity = other.capacity;
     other.data = nullptr;
-    other.capacity = 0;
+    other.capacity = Count();
   }
 
   Type* data = nullptr;
-  Count capacity = 0;
+  Count capacity;
 };
 
 }  // namespace Toolchain::Compile

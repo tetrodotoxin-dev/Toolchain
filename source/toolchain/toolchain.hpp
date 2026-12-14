@@ -38,6 +38,41 @@ auto operator delete(void*, void*) noexcept -> void;
 
 #endif
 
+// Count represents a size or index in the range [0, 2^61). It converts to U64 for arithmetic and C
+// ABI calls. When constructing a Count from a runtime value, the caller supplies that range.
+class Count {
+ public:
+  constexpr Count() = default;
+
+  template <typename integer_type>
+    requires(__is_integral(integer_type) && sizeof(integer_type) <= sizeof(U64))
+
+  // Explicit conversion marks where an arithmetic result becomes a size or index. Clang diagnoses
+  // invalid constants even in runtime code.
+  constexpr explicit Count(integer_type source) __attribute__((diagnose_if(
+      U64(source) >= limit,
+      "Count represents 61 bit unsigned size values and requires an integer in [0, 2^61)",
+      "error")))
+      : value(U64(source)) {
+    if consteval {
+      if (value >= limit) {
+        __builtin_trap();
+      }
+    }
+  }
+
+  constexpr operator U64() const { return value; }
+
+ private:
+  static constexpr U64 limit = U64(1) << 61;
+
+  U64 value = 0;
+};
+
+static_assert(sizeof(Count) == sizeof(U64));
+static_assert(alignof(Count) == alignof(U64));
+static_assert(__is_trivially_copyable(Count));
+
 // Bool fixes boolean storage at one byte while preserving the language's boolean expressions. True
 // and False retain that type through deduction.
 struct Bool {
