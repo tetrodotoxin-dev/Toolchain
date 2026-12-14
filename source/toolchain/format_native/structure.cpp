@@ -191,6 +191,10 @@ auto Structure::run(const clang::ast_matchers::MatchFinder::MatchResult& match) 
   if (const auto* value = match.Nodes.getNodeAs<clang::TagDecl>("structure_record")) {
     records.push_back(value);
   }
+
+  if (const auto* value = match.Nodes.getNodeAs<clang::FunctionDecl>("structure_function")) {
+    functions.push_back(value);
+  }
 }
 
 auto Structure::collect(
@@ -288,6 +292,39 @@ auto Structure::collect(
 
   const std::string expected_object = pascal_name(relative.stem().string());
   const bool prelude = owner.matches("toolchain", "source/toolchain/toolchain.hpp");
+  const bool validation_bytes = owner.matches("toolchain", "source/toolchain/validation/bytes.hpp");
+  if (source_file && !prelude) {
+    for (const auto* function : functions) {
+      const bool implicit = function->isImplicit();
+      const bool instantiated = function->isTemplateInstantiation();
+      if (implicit || instantiated) {
+        continue;
+      }
+
+      const auto kind = function->getDeclName().getNameKind();
+      if (kind == clang::DeclarationName::CXXLiteralOperatorName) {
+        continue;
+      }
+
+      const auto* scope = function->getDeclContext();
+      if (compiler_extension(owner, scope)) {
+        continue;
+      }
+
+      if (validation_bytes && kind == clang::DeclarationName::Identifier) {
+        const auto name = function->getName();
+        const bool conversion = name == "bytes" || name == "convert_cstring";
+        if (conversion) {
+          continue;
+        }
+      }
+
+      finding(
+          function->getBeginLoc(),
+          "C++ headers place functions on their owning type; keep local helpers in .cpp files");
+    }
+  }
+
   std::set<const clang::Decl*> families;
   for (const auto* declaration : records) {
     if (!declaration->isThisDeclarationADefinition() || declaration->isImplicit()) {

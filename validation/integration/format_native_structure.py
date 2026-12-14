@@ -44,6 +44,25 @@ def main(formatter, database, resource):
         valid = "#pragma once\nnamespace Sample::Core { struct Point {}; }\n"
         result = run(formatter, root, header, valid)
         assert "public header" not in result and "header must define" not in result, result
+        result = run(formatter, root, header,
+            "#pragma once\nnamespace Sample::Core {\n"
+            "class Point { public: static auto make() -> Point; };\n"
+            "auto validate(Point) -> bool;\n"
+            "template <typename T> auto copy(T value) -> T { return value; }\n"
+            "}\n", expected=1)
+        assert result.count("C++ headers place functions on their owning type") == 2, result
+        result = run(formatter, root, header,
+            "#pragma once\nnamespace Sample::Core { class Point {}; }\n"
+            'consteval auto operator""_point(char) -> Sample::Core::Point { return {}; }\n')
+        assert "C++ headers place functions on their owning type" not in result, result
+        result = run(formatter, root, header,
+            "#pragma once\n#define TOOLCHAIN_PRIVATE_HEADER 1\n"
+            "namespace Sample::Core { static auto helper() -> bool { return true; } }\n",
+            expected=1)
+        assert "C++ headers place functions on their owning type" in result, result
+        result = run(formatter, root, "source/sample/core/abi/point.h",
+            "extern \"C\" auto sample_make_point() -> bool;\n")
+        assert "C++ headers place functions on their owning type" not in result, result
         result = run(formatter, root, header, "#pragma once\nnamespace Sample::Other { struct Wrong {}; }\n", expected=1)
         assert "namespace is Sample::Core" in result and "primary type is Point" in result, result
         result = run(formatter, root, header, "// #pragma once\nnamespace Sample::Core { struct Point {}; }\n", expected=1)
@@ -73,8 +92,9 @@ def main(formatter, database, resource):
         assert "not redefined or undefined" in result, result
         source = "source/sample/core/usage.cpp"
         result = run(formatter, root, source,
-            '#include "declarations.h"\nusing namespace Sample::Core;\n')
-        assert "implementation imports" not in result, result
+            '#include "declarations.h"\nusing namespace Sample::Core;\n'
+            'static auto helper() -> bool { return true; }\n')
+        assert "implementation imports" not in result and "owning type" not in result, result
         result = run(formatter, root, source,
             '#include "declarations.h"\nusing namespace Sample::Core::Detail;\n'
             'using Sample::Core::Detail::Value;\nnamespace Short = Sample::Core;\n', expected=1)

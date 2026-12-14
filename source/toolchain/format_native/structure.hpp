@@ -35,6 +35,7 @@ class Structure : public clang::ast_matchers::MatchFinder::MatchCallback {
   std::vector<const clang::UsingDecl*> selections;
   std::vector<const clang::NamespaceAliasDecl*> shortcuts;
   std::vector<const clang::TagDecl*> records;
+  std::vector<const clang::FunctionDecl*> functions;
 };
 
 }  // namespace Toolchain::FormatNative

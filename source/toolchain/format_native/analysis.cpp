@@ -215,6 +215,14 @@ class AnalysisConsumer : public clang::ASTConsumer {
         clang::ast_matchers::tagDecl(clang::ast_matchers::isExpansionInMainFile())
             .bind("structure_record"),
         &structure);
+    if (path.ends_with(".hpp")) {
+      finder.addMatcher(
+          clang::ast_matchers::functionDecl(
+              clang::ast_matchers::isExpansionInMainFile(),
+              clang::ast_matchers::unless(clang::ast_matchers::cxxMethodDecl()))
+              .bind("structure_function"),
+          &structure);
+    }
   }
 
   auto HandleTranslationUnit(clang::ASTContext& context) -> void override {
