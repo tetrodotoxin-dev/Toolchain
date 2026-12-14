@@ -1,14 +1,14 @@
 {
   "formatter": {
-    "version": "0.10.1",
-    "revision": 3,
+    "version": "0.10.2",
+    "revision": 1,
     "archives": {
       "windows": {
-        "asset": "toolchain-0.10.1-formatter-windows-x86_64.zip",
+        "asset": "toolchain-0.10.2-formatter-windows-x86_64.zip",
         "sha256": "64cbda97232311db73a6f28072f1db5b78c31ca905dc2659949c4f6d805f0cce"
       },
       "linux": {
-        "asset": "toolchain-0.10.1-formatter-linux-x86_64.zip",
+        "asset": "toolchain-0.10.2-formatter-linux-x86_64.zip",
         "sha256": "df9630b9e96195b99aaedfe5075368d16cdb7fae381c349013c50d9ad5d2ed38"
       }
     }
