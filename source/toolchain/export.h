@@ -69,4 +69,17 @@
       TOOLCHAIN_DETAIL_STATIC_, project##_STATIC, \
       TOOLCHAIN_DETAIL_LOOKUP(TOOLCHAIN_DETAIL_EXPORT_, project##_EXPORT, TOOLCHAIN_IMPORT))
 
+// ABI_CONTRACT names the value's contract in C and uses its scalar transport in C++. This lets C
+// name Count while C++ uses the same calling convention as C.
+
+#ifdef __cplusplus
+
+#define ABI_CONTRACT(contract, transport) transport
+
+#else
+
+#define ABI_CONTRACT(contract, transport) contract
+
+#endif
+
 #endif

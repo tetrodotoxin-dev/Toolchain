@@ -137,7 +137,7 @@ auto Ownership::verify(const std::string& path, const std::string& source, Repor
   if (matches("perimortem", "source/perimortem/core/data.h")) {
     expected = "f7ff797bfa70acf71cdf33b35c15f982834c3f5af9a13b09efb2558c101b09d6";
   } else if (matches("perimortem", "source/perimortem/core/data.hpp")) {
-    expected = "febc8d36f3278b7276f6f3e5efe75e1bc29faf74b6909230cb2680a01903e1e5";
+    expected = "1e687c6691c9878b3c859e3fc1cdd7edaef05b1a2f00d091e49a61fa20fabc33";
   }
 
   if (expected == nullptr) {

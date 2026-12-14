@@ -127,7 +127,9 @@ auto Memory::collect(const std::string& path, const clang::ASTContext& context, 
     const auto name = function->getName();
     if (byte_operation(name)) {
       const bool builtin = name.starts_with("__builtin_");
-      if (builtin && owner.matches("perimortem", "source/perimortem/core/data.h")) {
+      const bool data_owner = owner.matches("perimortem", "source/perimortem/core/data.h") ||
+                              owner.matches("perimortem", "source/perimortem/core/data.hpp");
+      if (builtin && data_owner) {
         continue;
       }
 

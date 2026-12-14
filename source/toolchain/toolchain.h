@@ -68,7 +68,7 @@ typedef __SIZE_TYPE__ CppSize;
 
 #ifndef __cplusplus
 
-// A 61 bit encoded size that is passed as a U64 for the C ABI. Valid values span [0, 2^61).
+// A 63 bit encoded size that is passed as a U64 for the C ABI. Valid values span [0, 2^63).
 typedef U64 Count;
 
 #endif

@@ -38,20 +38,21 @@ auto operator delete(void*, void*) noexcept -> void;
 
 #endif
 
-// Count represents a size or index in the range [0, 2^61). It converts to U64 for arithmetic and C
-// ABI calls. When constructing a Count from a runtime value, the caller supplies that range.
+// Count gives sizes and indices their own type so templates can handle them separately from U64. It
+// accepts integers and converts to U64 for mixed arithmetic and native indexing. Constants outside
+// [0, 2^63) are rejected. Runtime callers keep conversions, arithmetic results and direct writes in
+// that range. The public value allows Count to serve as a template argument.
 class Count {
  public:
+  static const Count max;
+
   constexpr Count() = default;
 
   template <typename integer_type>
     requires(__is_integral(integer_type) && sizeof(integer_type) <= sizeof(U64))
-
-  // Explicit conversion marks where an arithmetic result becomes a size or index. Clang diagnoses
-  // invalid constants even in runtime code.
-  constexpr explicit Count(integer_type source) __attribute__((diagnose_if(
+  constexpr Count(integer_type source) __attribute__((diagnose_if(
       U64(source) >= limit,
-      "Count represents 61 bit unsigned size values and requires an integer in [0, 2^61)",
+      "Count represents 63 bit unsigned size values and requires an integer in [0, 2^63)",
       "error")))
       : value(U64(source)) {
     if consteval {
@@ -63,11 +64,90 @@ class Count {
 
   constexpr operator U64() const { return value; }
 
- private:
-  static constexpr U64 limit = U64(1) << 61;
+  template <typename count_type>
+    requires(__is_same(count_type, Count))
+  constexpr auto operator+(count_type amount) const -> Count {
+    return Count(value + amount.value);
+  }
+
+  template <typename count_type>
+    requires(__is_same(count_type, Count))
+  constexpr auto operator-(count_type amount) const -> Count {
+    return Count(value - amount.value);
+  }
+
+  template <typename count_type>
+    requires(__is_same(count_type, Count))
+  constexpr auto operator*(count_type factor) const -> Count {
+    if consteval {
+      if (factor != 0 && value > (limit - 1) / factor.value) {
+        __builtin_trap();
+      }
+    }
+
+    return Count(value * factor.value);
+  }
+
+  template <typename count_type>
+    requires(__is_same(count_type, Count))
+  constexpr auto operator/(count_type divisor) const -> Count {
+    return Count(value / divisor.value);
+  }
+
+  template <typename count_type>
+    requires(__is_same(count_type, Count))
+  constexpr auto operator%(count_type divisor) const -> Count {
+    return Count(value % divisor.value);
+  }
+
+  constexpr auto operator+=(Count amount) -> Count& {
+    *this = *this + amount;
+    return *this;
+  }
+
+  constexpr auto operator-=(Count amount) -> Count& {
+    *this = *this - amount;
+    return *this;
+  }
+
+  constexpr auto operator*=(Count factor) -> Count& {
+    *this = *this * factor;
+    return *this;
+  }
+
+  constexpr auto operator/=(Count divisor) -> Count& {
+    *this = *this / divisor;
+    return *this;
+  }
+
+  constexpr auto operator%=(Count divisor) -> Count& {
+    *this = *this % divisor;
+    return *this;
+  }
+
+  constexpr auto operator++() -> Count& { return *this += 1; }
+
+  constexpr auto operator++(S32) -> Count {
+    const Count previous = *this;
+    ++*this;
+    return previous;
+  }
+
+  constexpr auto operator--() -> Count& { return *this -= 1; }
+
+  constexpr auto operator--(S32) -> Count {
+    const Count previous = *this;
+    --*this;
+    return previous;
+  }
 
   U64 value = 0;
+
+ private:
+  static constexpr U64 limit = U64(1) << 63;
 };
+
+inline constexpr Count Count::max(Count::limit - 1);
 
 static_assert(sizeof(Count) == sizeof(U64));
 static_assert(alignof(Count) == alignof(U64));
