@@ -66,6 +66,8 @@ typedef signed int S32;
 
 typedef float R32;
 typedef double R64;
+
+// A 61 bit encoded size that is passed as a U64 for the C ABI. Valid values span [0, 2^61).
 typedef U64 Count;
 typedef __SIZE_TYPE__ CppSize;
 
