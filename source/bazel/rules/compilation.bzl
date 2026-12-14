@@ -23,13 +23,26 @@ def _collect(target, ctx):
     if CcInfo in target and not target.label.workspace_root:
         compilation = target[CcInfo].compilation_context
         headers.append(compilation.headers)
-        sources = [source for source in getattr(ctx.rule.files, "srcs", []) if source.extension in ["c", "cpp"]]
-        if sources:
+        sources = [
+            source
+            for source in getattr(ctx.rule.files, "srcs", [])
+            if source.extension in ["c", "cpp", "h", "hpp"]
+        ]
+        owned_headers = {
+            header: True
+            for attribute in ["hdrs", "textual_hdrs"]
+            for header in getattr(ctx.rule.files, attribute, [])
+            if header.extension in ["h", "hpp"] and header.is_source and not header.owner.workspace_root
+        }
+        # The target supplies the header's configuration even when it has no translation unit.
+        # Without an exact entry, Clang may select a same-named source from another component.
+        if sources or owned_headers:
             private_deps = [
                 dep[CcInfo]
                 for dep in getattr(ctx.rule.attr, "implementation_deps", [])
                 if CcInfo in dep
             ]
+            public_compilation = compilation
             if private_deps:
                 compilation = cc_common.merge_cc_infos(
                     cc_infos = [target[CcInfo]] + private_deps,
@@ -43,9 +56,13 @@ def _collect(target, ctx):
                 requested_features = ctx.features,
                 unsupported_features = ctx.disabled_features,
             )
-            for source in sources:
-                language_flags = ctx.fragments.cpp.conlyopts if source.extension == "c" else ctx.fragments.cpp.cxxopts
-                action = C_COMPILE_ACTION_NAME if source.extension == "c" else CPP_COMPILE_ACTION_NAME
+            for source in sources + owned_headers.keys():
+                # Public headers use the include scope available to consumers. Headers listed
+                # in srcs retain the implementation scope of their neighboring sources.
+                source_compilation = public_compilation if source in owned_headers else compilation
+                c_source = source.extension in ["c", "h"]
+                language_flags = ctx.fragments.cpp.conlyopts if c_source else ctx.fragments.cpp.cxxopts
+                action = C_COMPILE_ACTION_NAME if c_source else CPP_COMPILE_ACTION_NAME
                 flags = ctx.fragments.cpp.copts + language_flags + getattr(ctx.rule.attr, "copts", [])
                 flags = [ctx.expand_location(flag, targets = getattr(ctx.rule.attr, "additional_compiler_inputs", [])) for flag in flags]
                 variables = cc_common.create_compile_variables(
@@ -54,11 +71,11 @@ def _collect(target, ctx):
                     source_file = source.path,
                     output_file = source.path + ".format.o",
                     user_compile_flags = flags,
-                    include_directories = compilation.includes,
-                    quote_include_directories = compilation.quote_includes,
-                    system_include_directories = compilation.system_includes,
+                    include_directories = source_compilation.includes,
+                    quote_include_directories = source_compilation.quote_includes,
+                    system_include_directories = source_compilation.system_includes,
                     preprocessor_defines = depset(
-                        transitive = [compilation.defines, target[CcInfo].compilation_context.local_defines],
+                        transitive = [source_compilation.defines, public_compilation.local_defines],
                     ),
                 )
                 arguments = [cc_common.get_tool_for_action(feature_configuration = features, action_name = action)]

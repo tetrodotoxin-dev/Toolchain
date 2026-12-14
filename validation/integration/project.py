@@ -31,6 +31,31 @@ EXPORTED(LAYOUT) auto increment(S32 value) -> S32;
 #include "layout/core/value.hpp"
 auto increment(S32 value) -> S32 { return value + 1; }
 """)
+    write(workspace, "source/layout/internal/detail.hpp", """\
+#pragma once
+
+#include "toolchain/toolchain.hpp"
+
+namespace Layout::Internal {
+inline constexpr S32 initial_value = 1;
+}
+""")
+    write(workspace, "source/layout/outer/value.hpp", """\
+// Tetrodotoxin Project
+// Copyright (c) 2023-present Matt Kaes and contributors
+
+#pragma once
+
+#include "layout/internal/detail.hpp"
+
+namespace Layout::Outer {
+// Value begins at the initial value selected by the Internal component.
+class Value {
+ public:
+  S32 value = Internal::initial_value;
+};
+}  // namespace Layout::Outer
+""")
     write(workspace, "source/layout/core/abi/value.h", """\
 #pragma once
 #include "toolchain/toolchain.h"
@@ -84,6 +109,30 @@ auto main() -> S32 {
     assert adapter_includes and all(
         "core" in includes or "_core_shared" in includes for includes in adapter_includes
     ), adapter_includes
+
+    commands_by_file = {}
+    for entry in database:
+        commands_by_file.setdefault(entry["file"].replace("\\", "/"), []).append(entry)
+
+    for header, owner in [
+        ("source/layout/internal/detail.hpp", "internal"),
+        ("source/layout/core/abi/value.h", "core_abi"),
+        ("source/layout/core/abi/private.hpp", "core_abi"),
+        ("source/layout/outer/value.hpp", "outer"),
+    ]:
+        entries = commands_by_file.get(header, [])
+        assert entries, header
+        for entry in entries:
+            includes = {
+                arg.replace("\\", "/").rsplit("/", 1)[-1]
+                for arg in entry["arguments"]
+                if "_virtual_includes" in arg
+            }
+            assert includes & {owner, f"_{owner}_shared"}, (header, includes)
+
+    header = "source/layout/outer/value.hpp"
+    result = run(command, workspace, "run", "-c", "opt", ":format", "--", "--dry-run", header)
+    assert "0 differ, 0 findings" in result, result
 
     mirror = workspace.parent / "releases"
     release = mirror / "github.com/example/layout/1.0"
