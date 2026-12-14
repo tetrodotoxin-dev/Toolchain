@@ -22,13 +22,16 @@ class Options {
   std::string export_configuration;
   std::string database;
   std::string input;
-  unsigned jobs = 4;
+  unsigned jobs = default_jobs;
   unsigned header_budget_ms = 0;
   bool all = false;
   bool check = false;
   bool dry_run = false;
   bool comment_checks = true;
   bool help = false;
+
+ private:
+  static constexpr unsigned default_jobs = 16;
 };
 
 }  // namespace Toolchain::FormatNative

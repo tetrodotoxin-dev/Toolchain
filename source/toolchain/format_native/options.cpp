@@ -18,7 +18,7 @@ static auto positive(std::string_view source, unsigned& value) -> bool {
 auto Options::parse(int count, const char* arguments[], Options& output, std::string& error)
     -> bool {
   const unsigned capacity = std::thread::hardware_concurrency();
-  output.jobs = std::min(4u, capacity == 0 ? 1u : capacity);
+  output.jobs = std::min(default_jobs, capacity == 0 ? 1u : capacity);
 
   bool compiler_section = false;
   for (int index = 1; index < count; ++index) {
