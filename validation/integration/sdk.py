@@ -400,9 +400,9 @@ def verify_platform_archive(archive, project, key, mixed):
         assert metadata["linkopts"] == expected_flags
 
         components = metadata["components"]
-        assert sorted(components) == ["api", "public"], components
-        assert components["api"]["dependencies"] == ["public"], components
-        assert components["public"]["dependencies"] == [], components
+        assert sorted(components) == ["api", "system_abi"], components
+        assert components["api"]["dependencies"] == ["system_abi"], components
+        assert components["system_abi"]["dependencies"] == [], components
         assert (
             "validation/data/sdk/library.h" in components["api"]["headers"]
         ), components
@@ -417,7 +417,7 @@ def verify_platform_archive(archive, project, key, mixed):
         ), components
 
         assert (
-            "validation/data/sdk/public.h" in components["public"]["headers"]
+            "validation/data/sdk/public.h" in components["system_abi"]["headers"]
         ), components
 
     if metadata["interface"]:

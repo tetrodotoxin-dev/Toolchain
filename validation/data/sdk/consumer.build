@@ -168,19 +168,19 @@ _CASES = {
     )
     for component in [
         "api",
-        "public",
+        "system_abi",
     ]
 ]
 
 archive(
     name = "_repack_archives",
     component_dependencies = {
-        "api": ["public"],
-        "public": [],
+        "api": ["system_abi"],
+        "system_abi": [],
     },
     components = {
         ":_repack_api": "api",
-        ":_repack_public": "public",
+        ":_repack_system_abi": "system_abi",
     },
     project = "toolchain_test",
     shared = select(

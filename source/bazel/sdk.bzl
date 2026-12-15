@@ -290,11 +290,10 @@ def _components(ctx, platforms):
     complete component inventory has been validated.
     """
     reserved = [ctx.attr.library, "headers", "build"]
-    private_prefixes = ["runtime_", "archive_", "system_", "_sdk_"]
     components = {}
     for condition, metadata in platforms.items():
         for name, component in metadata["components"].items():
-            if name in reserved or any([name.startswith(prefix) for prefix in private_prefixes]):
+            if name in reserved or name.startswith("_sdk_"):
                 fail("SDK component conflicts with a reserved target name: " + name)
 
             if "dependencies" not in component:

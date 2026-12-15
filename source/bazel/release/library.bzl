@@ -41,7 +41,7 @@ def _imports(platforms, kind):
     Runtime DLLs, static archives and host interfaces retain their distinct
     linker roles. Empty slots let one target inventory serve every platform.
     """
-    prefix = "archive" if kind == "archives" else kind
+    prefix = "_sdk_archive" if kind == "archives" else "_sdk_" + kind
     count = max([len(metadata[kind]) for metadata in platforms.values()])
     for index in range(count):
         records = {

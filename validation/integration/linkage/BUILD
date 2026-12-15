@@ -11,12 +11,12 @@ package_release(
     name = "fixture",
     testonly = True,
     component_dependencies = {
-        "api": ["public"],
-        "public": [],
+        "api": ["system_abi"],
+        "system_abi": [],
     },
     components = {
         "//validation/data:api": "api",
-        "//validation/data:public": "public",
+        "//validation/data:public": "system_abi",
     },
     project = "toolchain_test",
     shared = "//validation/data:shared_static",
